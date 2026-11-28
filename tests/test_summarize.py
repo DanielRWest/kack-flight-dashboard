@@ -14,19 +14,20 @@ from summarize import (
     to_number,
 )
 
-HEADER = "station,valid,tmpf,sknt,skyc1,skyc2,skyc3,skyc4,skyl1,skyl2,skyl3,skyl4"
+HEADER = "station,valid,tmpf,sknt,vsby,skyc1,skyc2,skyc3,skyc4,skyl1,skyl2,skyl3,skyl4"
 
-# Four made-up reports, each chosen to exercise a different rule:
+# Four made-up reports, each chosen to exercise a different rule.
+# All have 10 mi visibility, so these test the ceiling rules on their own.
 FAKE_ROWS = [
     # 1. Clear sky, normal values. Not IFR.
-    "ACK,2026-09-01 00:53,60.00,10.00,CLR,M,M,M,M,M,M,M",
+    "ACK,2026-09-01 00:53,60.00,10.00,10.00,CLR,M,M,M,M,M,M,M",
     # 2. Missing temperature. Low scattered clouds (don't count) above an
     #    overcast layer at 800 ft (does count). IFR.
-    "ACK,2026-09-01 01:53,M,20.00,SCT,OVC,M,M,300.00,800.00,M,M",
+    "ACK,2026-09-01 01:53,M,20.00,10.00,SCT,OVC,M,M,300.00,800.00,M,M",
     # 3. Missing wind. Broken layer at exactly 1,000 ft. Not IFR (must be *below* 1,000).
-    "ACK,2026-09-02 02:53,50.00,M,BKN,M,M,M,1000.00,M,M,M",
+    "ACK,2026-09-02 02:53,50.00,M,10.00,BKN,M,M,M,1000.00,M,M,M",
     # 4. Fog: "VV " with a stray trailing space, like the real data. IFR.
-    "ACK,2026-09-03 03:53,70.00,6.00,VV ,M,M,M,200.00,M,M,M",
+    "ACK,2026-09-03 03:53,70.00,6.00,10.00,VV ,M,M,M,200.00,M,M,M",
 ]
 
 
@@ -63,6 +64,19 @@ def test_ifr_rules(fake_reports):
     assert [is_ifr(row) for row in fake_reports] == [False, True, False, True]
 
 
+def test_ifr_from_low_visibility_alone(tmp_path):
+    rows = [
+        # Clear sky but only 2 mi visibility (e.g. fog or haze). IFR.
+        "ACK,2026-09-01 00:53,60.00,5.00,2.00,CLR,M,M,M,M,M,M,M",
+        # Exactly 3 mi. Not IFR (must be *below* 3).
+        "ACK,2026-09-01 01:53,60.00,5.00,3.00,CLR,M,M,M,M,M,M,M",
+        # Visibility missing. Not IFR on its own.
+        "ACK,2026-09-01 02:53,60.00,5.00,M,CLR,M,M,M,M,M,M,M",
+    ]
+    reports = load_reports(write_csv(tmp_path, rows))
+    assert [is_ifr(row) for row in reports] == [True, False, False]
+
+
 def test_summary_counts_and_dates(fake_reports):
     s = summarize(fake_reports)
     assert s["count"] == 4
@@ -85,7 +99,7 @@ def test_summary_skips_missing_temperature_and_wind(fake_reports):
 
 
 def test_all_missing_values_do_not_crash(tmp_path):
-    rows = ["ACK,2026-09-01 00:53,M,M,M,M,M,M,M,M,M,M"]
+    rows = ["ACK,2026-09-01 00:53,M,M,M,M,M,M,M,M,M,M,M"]
     s = summarize(load_reports(write_csv(tmp_path, rows)))
     assert s["temp_avg"] is None
     assert s["wind_max"] is None
@@ -102,7 +116,7 @@ def test_printed_output_looks_right(fake_reports):
     text = format_summary(summarize(fake_reports))
     assert "Reports:          4" in text
     assert "Temperature (F):  avg 60.0, min 50, max 70  (3 readings)" in text
-    assert "IFR ceiling (< 1,000 ft): 2 reports (50.0%)" in text
+    assert "IFR (ceiling < 1,000 ft or vis < 3 mi): 2 reports (50.0%)" in text
 
 
 def test_normalize_station_accepts_iem_and_icao_codes():

@@ -14,7 +14,9 @@ DEFAULT_STATION = "ACK"
 # Cloud cover codes that count as a "ceiling" in aviation:
 # BKN = broken, OVC = overcast, VV = vertical visibility (sky obscured).
 CEILING_CODES = {"BKN", "OVC", "VV"}
+# IFR means ceiling below 1,000 ft OR visibility below 3 statute miles.
 IFR_CEILING_FT = 1000
+IFR_VISIBILITY_SM = 3
 
 
 def to_number(text):
@@ -37,9 +39,15 @@ def ceiling_ft(row):
 
 
 def is_ifr(row):
-    """True if the report has a ceiling below 1,000 ft."""
+    """True if the report is IFR: ceiling below 1,000 ft or visibility below 3 miles.
+
+    A missing ceiling or visibility ("M") doesn't count as IFR by itself.
+    """
     ceiling = ceiling_ft(row)
-    return ceiling is not None and ceiling < IFR_CEILING_FT
+    visibility = to_number(row["vsby"])
+    low_ceiling = ceiling is not None and ceiling < IFR_CEILING_FT
+    low_visibility = visibility is not None and visibility < IFR_VISIBILITY_SM
+    return low_ceiling or low_visibility
 
 
 def column_values(reports, column):
@@ -120,7 +128,8 @@ def format_summary(s):
         f"Wind speed (kt):  avg {fmt(s['wind_avg'], 1)}, "
         f"max {fmt(s['wind_max'], 0)}  ({s['wind_readings']} readings)",
         "",
-        f"IFR ceiling (< {IFR_CEILING_FT:,} ft): {s['ifr_count']} reports ({ifr_share})",
+        f"IFR (ceiling < {IFR_CEILING_FT:,} ft or vis < {IFR_VISIBILITY_SM} mi): "
+        f"{s['ifr_count']} reports ({ifr_share})",
     ])
 
 

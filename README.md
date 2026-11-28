@@ -13,8 +13,8 @@ and prints:
 - how many reports there are and the date range they cover
 - the average, lowest, and highest temperature
 - the average and highest wind speed
-- how many reports had an **IFR ceiling**, meaning the lowest broken,
-  overcast, or obscured cloud layer was below 1,000 ft
+- how many reports were **IFR**: a ceiling below 1,000 ft (the lowest
+  broken, overcast, or obscured cloud layer) or visibility below 3 miles
 
 Planned next steps: storing reports in a SQLite database, flagging
 conditions like strong crosswinds, and showing everything in a Streamlit
@@ -94,7 +94,7 @@ Date range:       2026-09-01 00:53 to 2026-11-27 23:53
 Temperature (F):  avg 57.8, min 33, max 78  (2568 readings)
 Wind speed (kt):  avg 11.3, max 36  (2551 readings)
 
-IFR ceiling (< 1,000 ft): 393 reports (15.3%)
+IFR (ceiling < 1,000 ft or vis < 3 mi): 452 reports (17.6%)
 ```
 
 ## Run the tests
@@ -104,7 +104,7 @@ pytest
 ```
 
 The tests use a tiny made-up CSV, so they work even before you download any
-data. If everything is working, the last line says `12 passed`.
+data. If everything is working, the last line says `13 passed`.
 
 ## Project layout
 

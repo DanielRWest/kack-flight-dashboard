@@ -28,6 +28,10 @@ Make small changes I can review, not big rewrites.
   (airports, runways), not in code.
 - Pilot minimums (ceiling, visibility, max crosswind) are stored as
   data, not hard-coded, so each pilot can set their own.
+- IFR is the official definition and stays fixed in code: ceiling
+  below 1,000 ft OR visibility below 3 statute miles. It is not a
+  pilot minimum. "Not IFR" doesn't mean OK to fly; that's what the
+  pilot-minimums check is for.
 - Station IDs are uppercase IEM IDs without the "K" prefix (ACK, not
   KACK or ack). Use this form everywhere: code, file names, and the
   database.
