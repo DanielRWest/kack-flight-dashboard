@@ -32,41 +32,78 @@ def ceiling_ft(row):
     return min(heights) if heights else None
 
 
-def main():
-    report_count = 0
-    timestamps = []
-    temps = []
-    winds = []
-    ifr_count = 0
+def is_ifr(row):
+    """True if the report has a ceiling below 1,000 ft."""
+    ceiling = ceiling_ft(row)
+    return ceiling is not None and ceiling < IFR_CEILING_FT
 
-    with open(DATA_FILE, newline="") as f:
-        for row in csv.DictReader(f):
-            report_count += 1
-            timestamps.append(row["valid"])
 
-            temp = to_number(row["tmpf"])
-            if temp is not None:
-                temps.append(temp)
+def column_values(reports, column):
+    """All the non-missing numbers in one column."""
+    values = []
+    for row in reports:
+        value = to_number(row[column])
+        if value is not None:
+            values.append(value)
+    return values
 
-            wind = to_number(row["sknt"])
-            if wind is not None:
-                winds.append(wind)
 
-            ceiling = ceiling_ft(row)
-            if ceiling is not None and ceiling < IFR_CEILING_FT:
-                ifr_count += 1
+def average(values):
+    """The average of a list of numbers, or None if the list is empty."""
+    return sum(values) / len(values) if values else None
 
+
+def load_reports(path):
+    """Read the CSV file and return its rows as a list of dictionaries."""
+    with open(path, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def summarize(reports):
+    """Do all the calculations and return the results as a dictionary."""
+    temps = column_values(reports, "tmpf")
+    winds = column_values(reports, "sknt")
     # Timestamps look like "2026-09-01 00:53", so sorting them as text sorts them by date.
-    print(f"Reports:          {report_count}")
-    print(f"Date range:       {min(timestamps)} to {max(timestamps)}")
-    print()
-    print(f"Temperature (F):  avg {sum(temps) / len(temps):.1f}, "
-          f"min {min(temps):.0f}, max {max(temps):.0f}  ({len(temps)} readings)")
-    print(f"Wind speed (kt):  avg {sum(winds) / len(winds):.1f}, "
-          f"max {max(winds):.0f}  ({len(winds)} readings)")
-    print()
-    print(f"IFR ceiling (< {IFR_CEILING_FT:,} ft): {ifr_count} reports "
-          f"({ifr_count / report_count:.1%})")
+    timestamps = [row["valid"] for row in reports]
+
+    return {
+        "count": len(reports),
+        "start": min(timestamps) if timestamps else None,
+        "end": max(timestamps) if timestamps else None,
+        "temp_avg": average(temps),
+        "temp_min": min(temps) if temps else None,
+        "temp_max": max(temps) if temps else None,
+        "temp_readings": len(temps),
+        "wind_avg": average(winds),
+        "wind_max": max(winds) if winds else None,
+        "wind_readings": len(winds),
+        "ifr_count": sum(1 for row in reports if is_ifr(row)),
+    }
+
+
+def fmt(value, places):
+    """Format a number to a set number of decimal places, or "n/a" if it is missing."""
+    return "n/a" if value is None else f"{value:.{places}f}"
+
+
+def format_summary(s):
+    """Turn the results from summarize() into the text that gets printed."""
+    ifr_share = f"{s['ifr_count'] / s['count']:.1%}" if s["count"] else "n/a"
+    return "\n".join([
+        f"Reports:          {s['count']}",
+        f"Date range:       {s['start'] or 'n/a'} to {s['end'] or 'n/a'}",
+        "",
+        f"Temperature (F):  avg {fmt(s['temp_avg'], 1)}, min {fmt(s['temp_min'], 0)}, "
+        f"max {fmt(s['temp_max'], 0)}  ({s['temp_readings']} readings)",
+        f"Wind speed (kt):  avg {fmt(s['wind_avg'], 1)}, "
+        f"max {fmt(s['wind_max'], 0)}  ({s['wind_readings']} readings)",
+        "",
+        f"IFR ceiling (< {IFR_CEILING_FT:,} ft): {s['ifr_count']} reports ({ifr_share})",
+    ])
+
+
+def main(path=DATA_FILE):
+    print(format_summary(summarize(load_reports(path))))
 
 
 if __name__ == "__main__":
