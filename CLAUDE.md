@@ -14,6 +14,7 @@ Make small changes I can review, not big rewrites.
 ## Commands
 - Activate venv: source .venv/bin/activate
 - Run tests: pytest
+- Load the CSV into the database (data/weather.db): python load.py ACK
 - Print a weather summary: python summarize.py ACK
   (ACK is the correct form; KACK or ack also work and are converted to ACK.
   With no station given, it uses ACK.)

@@ -54,15 +54,21 @@ copy and paste these commands one at a time.
 ## Get the data
 
 The data file isn't stored in git, so you download it yourself. This
-command gets every METAR for Nantucket from September 1 through November 27,
-2026 and saves it as `data/ACK_metar.csv`:
+command gets every METAR for Nantucket from September 1, 2025 through
+November 27, 2026 (about 15 months, so every season is included) and saves
+it as `data/ACK_metar.csv`:
 
 ```
 mkdir -p data
-curl -o data/ACK_metar.csv "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=ACK&data=all&year1=2026&month1=9&day1=1&year2=2026&month2=11&day2=28&tz=Etc/UTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no&report_type=3&report_type=4"
+curl -o data/ACK_metar.csv "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=ACK&data=all&year1=2025&month1=9&day1=1&year2=2026&month2=11&day2=28&tz=Etc/UTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no&report_type=3&report_type=4"
 ```
 
 Notes:
+
+- **Why more than one season:** weather on Nantucket changes a lot by
+  season (for example, stronger winter winds and more spring fog), so a few
+  months of data can give a misleading picture. A full year or more makes
+  statistics like "how often is it IFR?" more honest.
 
 - **Changing the dates:** edit `year1`, `month1`, and `day1` (the start)
   and `year2`, `month2`, and `day2` (the end). The end date isn't
@@ -75,6 +81,9 @@ Notes:
 - **Without the terminal:** you can paste the web address (the part in
   quotes) into a browser to download the file. Then rename it to
   `ACK_metar.csv` and move it into the `data` folder.
+- **After downloading new data,** run `python load.py ACK` again to add it
+  to the database. Reports already there are skipped, so overlapping date
+  ranges are fine.
 
 ## Run the summary
 
@@ -88,14 +97,38 @@ result. If you leave the station off (`python summarize.py`), it uses ACK.
 Example output:
 
 ```
-Reports:          2569
-Date range:       2026-09-01 00:53 to 2026-11-27 23:53
+Reports:          14266
+Date range:       2025-09-01 00:53 to 2026-11-27 23:53
 
-Temperature (F):  avg 57.8, min 33, max 78  (2568 readings)
-Wind speed (kt):  avg 11.3, max 36  (2551 readings)
+Temperature (F):  avg 52.2, min 9, max 87  (14259 readings)
+Wind speed (kt):  avg 11.0, max 48  (14143 readings)
 
-IFR (ceiling < 1,000 ft or vis < 3 mi): 452 reports (17.6%)
+IFR (ceiling < 1,000 ft or vis < 3 mi): 3677 reports (25.8%)
 ```
+
+## Load the data into the database
+
+```
+python load.py ACK
+```
+
+This copies the reports from `data/ACK_metar.csv` into a SQLite database,
+`data/weather.db` (a `metars` table with one row per report). Missing
+values are stored as NULL. Running it again is safe: reports already in the
+database are skipped, so nothing is duplicated. Like the CSV, the database
+isn't stored in git.
+
+Example output:
+
+```
+Added 14264 reports for ACK (2 skipped as duplicates).
+data/weather.db now has 14264 ACK reports.
+```
+
+(That's the first run on an empty database.) The 2 skipped reports are known
+duplicates in the IEM data: a second, incomplete copy of a report at the same
+time, such as 2026-09-14 11:50. The first, complete one is kept. That's why
+the database has 2 fewer reports than `summarize.py` counts from the CSV.
 
 ## Run the tests
 
@@ -104,15 +137,17 @@ pytest
 ```
 
 The tests use a tiny made-up CSV, so they work even before you download any
-data. If everything is working, the last line says `13 passed`.
+data. If everything is working, the last line says `20 passed`.
 
 ## Project layout
 
 ```
 summarize.py            the summary script
+load.py                 loads the CSV into the SQLite database
 tests/test_summarize.py tests for summarize.py
+tests/test_load.py      tests for load.py
 requirements.txt        packages to install
 pytest.ini              pytest settings
-data/                   downloaded CSV files (not stored in git)
+data/                   downloaded CSV files and weather.db (not stored in git)
 CLAUDE.md               notes and rules for Claude Code
 ```
