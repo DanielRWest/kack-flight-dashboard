@@ -11,6 +11,9 @@ Make small changes I can review, not big rewrites.
 ## Commands
 - Activate venv: source .venv/bin/activate
 - Run tests: pytest
+- Print a weather summary: python summarize.py ACK
+  (ACK is the correct form; KACK or ack also work and are converted to ACK.
+  With no station given, it uses ACK.)
 
 ## Rules
 - Python 3, standard library first; ask before adding a dependency.
