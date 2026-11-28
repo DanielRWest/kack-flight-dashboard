@@ -1,11 +1,15 @@
-"""Print a quick summary of the Nantucket (KACK) weather reports in data/kack_metar.csv.
+"""Print a quick summary of one station's weather reports from data/{STATION}_metar.csv.
 
-Uses only Python's standard library. Run it with:  python3 summarize.py
+Uses only Python's standard library. Run it with:
+    python3 summarize.py          (uses the default station, ACK)
+    python3 summarize.py ACK      (or name any station)
 """
 
 import csv
+import sys
 
-DATA_FILE = "data/kack_metar.csv"
+# Station IDs are uppercase IEM IDs without the "K" prefix (ACK, not KACK or ack).
+DEFAULT_STATION = "ACK"
 
 # Cloud cover codes that count as a "ceiling" in aviation:
 # BKN = broken, OVC = overcast, VV = vertical visibility (sky obscured).
@@ -51,6 +55,24 @@ def column_values(reports, column):
 def average(values):
     """The average of a list of numbers, or None if the list is empty."""
     return sum(values) / len(values) if values else None
+
+
+def normalize_station(station):
+    """Turn whatever someone typed into the standard IEM station ID.
+
+    "ack", " ACK ", "KACK" and "kack" all become "ACK". A 4-letter code starting
+    with K is a US ICAO code (K + the IEM ID), so the K is dropped. Anything else
+    is only uppercased, so 3-letter IDs that start with K (like "KTN") stay intact.
+    """
+    station = station.strip().upper()
+    if len(station) == 4 and station.startswith("K") and station.isalpha():
+        station = station[1:]
+    return station
+
+
+def data_path(station):
+    """The CSV file for a station, e.g. "ACK" or "KACK" -> "data/ACK_metar.csv"."""
+    return f"data/{normalize_station(station)}_metar.csv"
 
 
 def load_reports(path):
@@ -102,9 +124,10 @@ def format_summary(s):
     ])
 
 
-def main(path=DATA_FILE):
-    print(format_summary(summarize(load_reports(path))))
+def main(station=DEFAULT_STATION):
+    print(format_summary(summarize(load_reports(data_path(station)))))
 
 
 if __name__ == "__main__":
-    main()
+    # An optional station ID typed after the script name, e.g. "python3 summarize.py ACK".
+    main(sys.argv[1] if len(sys.argv) > 1 else DEFAULT_STATION)

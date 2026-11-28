@@ -2,7 +2,17 @@
 
 import pytest
 
-from summarize import ceiling_ft, format_summary, is_ifr, load_reports, summarize, to_number
+from summarize import (
+    ceiling_ft,
+    data_path,
+    format_summary,
+    is_ifr,
+    load_reports,
+    main,
+    normalize_station,
+    summarize,
+    to_number,
+)
 
 HEADER = "station,valid,tmpf,sknt,skyc1,skyc2,skyc3,skyc4,skyl1,skyl2,skyl3,skyl4"
 
@@ -93,3 +103,35 @@ def test_printed_output_looks_right(fake_reports):
     assert "Reports:          4" in text
     assert "Temperature (F):  avg 60.0, min 50, max 70  (3 readings)" in text
     assert "IFR ceiling (< 1,000 ft): 2 reports (50.0%)" in text
+
+
+def test_normalize_station_accepts_iem_and_icao_codes():
+    # Already standard, lowercase, or with stray spaces: all become ACK.
+    assert normalize_station("ACK") == "ACK"
+    assert normalize_station(" ack ") == "ACK"
+    # ICAO codes (K + IEM ID), in either case, also become ACK.
+    assert normalize_station("KACK") == "ACK"
+    assert normalize_station("kack") == "ACK"
+    # A 3-letter ID that happens to start with K must NOT lose its K.
+    assert normalize_station("KTN") == "KTN"
+    # IDs with numbers in them are left alone apart from uppercasing.
+    assert normalize_station("1b9") == "1B9"
+
+
+def test_data_path_uses_uppercase_station_id():
+    assert data_path("ACK") == "data/ACK_metar.csv"
+    # Lowercase, stray spaces, or the ICAO code all point to the same file.
+    assert data_path(" ack ") == "data/ACK_metar.csv"
+    assert data_path("KACK") == "data/ACK_metar.csv"
+
+
+def test_main_reads_the_chosen_stations_file(tmp_path, monkeypatch, capsys):
+    # Build a fake project folder with data/XYZ_metar.csv and run main() from inside it.
+    (tmp_path / "data").mkdir()
+    write_csv(tmp_path / "data", FAKE_ROWS).rename(tmp_path / "data" / "XYZ_metar.csv")
+    monkeypatch.chdir(tmp_path)
+
+    main(station="XYZ")
+
+    printed = capsys.readouterr().out
+    assert "Reports:          4" in printed

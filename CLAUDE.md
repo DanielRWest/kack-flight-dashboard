@@ -25,7 +25,14 @@ Make small changes I can review, not big rewrites.
   (airports, runways), not in code.
 - Pilot minimums (ceiling, visibility, max crosswind) are stored as
   data, not hard-coded, so each pilot can set their own.
-- Data files are named data/{station}_metar.csv.
+- Station IDs are uppercase IEM IDs without the "K" prefix (ACK, not
+  KACK or ack). Use this form everywhere: code, file names, and the
+  database.
+- Users may type a station in lowercase or as its ICAO code (kack,
+  KACK). Always pass user input through normalize_station() in
+  summarize.py, which converts it to the IEM ID (ACK). Don't write
+  this conversion anywhere else.
+- Data files are named data/{station}_metar.csv (e.g. data/ACK_metar.csv).
 - Every database table that holds weather has a station column.
 - The dashboard is a planning aid, not an official weather briefing;
   label it that way in the UI.
