@@ -12,7 +12,7 @@ Off Dec 12 to 15. Check off items as they're done.
 ## Phase 2: Database, rules, tests (Dec 5 to Dec 11)
 Learn: SQL basics (SQLBolt lessons 1 to 12), sqlite3 from Python, pytest, debugging with breakpoints.
 - [x] `load.py`: create SQLite tables and load the CSV into a `metars` table (with a station column)
-- [ ] `airports` and `runways` tables (KACK: runways 6/24 and 15/33) and a `minimums` table for pilot limits
+- [x] `airports` and `runways` tables (KACK: runways 6/24 and 15/33) and a `minimums` table for pilot limits
 - [ ] Issue rules as pure functions in `rules.py`, at least 3 of:
   - flight category MVFR / IFR / LIFR (low ceiling or visibility)
   - gusts over the pilot's limit

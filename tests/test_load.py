@@ -1,10 +1,32 @@
 """Tests for load.py, using a tiny fake CSV and a temporary database."""
 
 import sqlite3
+from pathlib import Path
 
 import pytest
 
-from load import create_tables, load_csv, main, row_to_record, to_text
+from load import create_tables, load_csv, load_reference, main, row_to_record, to_flag, to_text
+
+# The project's real reference/ folder (one level up from tests/).
+REAL_REFERENCE_DIR = Path(__file__).parent.parent / "reference"
+
+# Tiny made-up reference files. "kack" is deliberately lowercase ICAO.
+FAKE_REFERENCE = {
+    "airports.csv": "station,name,mag_var_deg,notes\nkack,Test Airport,-14.5,test\n",
+    "runways.csv": ("station,runway,heading_mag,approximate\n"
+                    "ACK,06,60,yes\nACK,24,240,yes\nACK,15,150,no\nACK,33,330,no\n"),
+    "minimums.csv": ("name,ceiling_ft,vis_day_sm,vis_night_sm,max_wind_kt,"
+                     "max_gust_kt,max_crosswind_kt,notes\n"
+                     "tester,3000,5,5,15,20,8,fake\n"),
+}
+
+
+def write_reference(folder, files=FAKE_REFERENCE):
+    """Write fake reference CSVs into a folder and return the folder."""
+    folder.mkdir(exist_ok=True)
+    for name, text in files.items():
+        (folder / name).write_text(text)
+    return folder
 
 HEADER = ("station,valid,tmpf,dwpf,drct,sknt,gust,vsby,"
           "skyc1,skyc2,skyc3,skyc4,skyl1,skyl2,skyl3,skyl4,wxcodes,metar")
@@ -53,8 +75,9 @@ def test_row_to_record_cleans_values():
 
 def test_create_tables_can_run_twice(conn):
     create_tables(conn)  # running it again must not fail or wipe anything
-    tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")]
-    assert tables == ["metars"]
+    tables = [r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+    assert tables == ["airports", "metars", "minimums", "runways"]
 
 
 def test_load_csv_skips_duplicate_times_and_keeps_the_first(conn, tmp_path):
@@ -85,16 +108,61 @@ def test_reports_can_be_queried_with_sql(conn, tmp_path):
     assert missing == 1
 
 
+def test_to_flag_turns_yes_no_into_1_0():
+    assert to_flag("yes") == 1
+    assert to_flag(" YES ") == 1
+    assert to_flag("no") == 0
+    assert to_flag("") is None
+
+
+def test_load_reference_fills_all_three_tables(conn, tmp_path):
+    counts = load_reference(conn, write_reference(tmp_path / "reference"))
+    assert counts == {"airports": 1, "runways": 4, "minimums": 1}
+    # "kack" was cleaned up to ACK, and the variation is a number.
+    assert conn.execute("SELECT station, mag_var_deg FROM airports").fetchall() == [("ACK", -14.5)]
+    # "yes"/"no" became 1/0, and runway "06" kept its leading zero.
+    assert conn.execute(
+        "SELECT runway, approximate FROM runways WHERE runway IN ('06', '15') ORDER BY runway"
+    ).fetchall() == [("06", 1), ("15", 0)]
+    # The tables can be joined with SQL: true heading = magnetic + variation (west is negative).
+    true_heading = conn.execute(
+        "SELECT r.heading_mag + a.mag_var_deg FROM runways r JOIN airports a USING (station) "
+        "WHERE r.runway = '06'"
+    ).fetchone()[0]
+    assert true_heading == pytest.approx(45.5)
+
+
+def test_reloading_reference_replaces_the_tables(conn, tmp_path):
+    folder = write_reference(tmp_path / "reference")
+    load_reference(conn, folder)
+    # Edit the file: exact heading for 06, and runway 33 removed.
+    (folder / "runways.csv").write_text(
+        "station,runway,heading_mag,approximate\nACK,06,63,no\nACK,24,240,yes\nACK,15,150,no\n")
+    load_reference(conn, folder)
+    rows = conn.execute("SELECT runway, heading_mag FROM runways ORDER BY runway").fetchall()
+    assert rows == [("06", 63.0), ("15", 150.0), ("24", 240.0)]  # no old or duplicate rows
+
+
+def test_real_reference_files_load(conn):
+    # Catches typos in the project's actual reference/ files.
+    counts = load_reference(conn, REAL_REFERENCE_DIR)
+    assert counts == {"airports": 1, "runways": 4, "minimums": 1}
+    runways = conn.execute("SELECT runway FROM runways WHERE station = 'ACK' ORDER BY runway")
+    assert [r[0] for r in runways] == ["06", "15", "24", "33"]
+
+
 def test_main_loads_the_chosen_station_into_the_database(tmp_path, monkeypatch, capsys):
     # A fake project folder with data/ACK_metar.csv; main() runs from inside it.
     (tmp_path / "data").mkdir()
     write_csv(tmp_path / "data", FAKE_ROWS, name="ACK_metar.csv")
+    write_reference(tmp_path / "reference")
     monkeypatch.chdir(tmp_path)
 
     main(station="KACK")  # the ICAO code works too
 
     printed = capsys.readouterr().out
     assert "Added 2 reports for ACK (1 skipped as duplicates)." in printed
+    assert "Reference data: 1 airports, 4 runway ends, 1 sets of minimums." in printed
     conn = sqlite3.connect(tmp_path / "data" / "weather.db")
     assert conn.execute("SELECT COUNT(*) FROM metars").fetchone()[0] == 2
     conn.close()

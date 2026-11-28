@@ -1,0 +1,5 @@
+station,runway,heading_mag,approximate
+ACK,06,60,yes
+ACK,24,240,yes
+ACK,15,150,yes
+ACK,33,330,yes

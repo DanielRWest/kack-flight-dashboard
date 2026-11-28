@@ -29,7 +29,13 @@ Make small changes I can review, not big rewrites.
 - Never hard-code "ACK" in logic. Pass the station ID as a parameter
   (e.g. load_metars(station="ACK")).
 - Airports and their runway headings live in a database table
-  (airports, runways), not in code.
+  (airports, runways), not in code. The master copy is the hand-edited
+  CSV files in reference/ (saved in git); load.py replaces those tables
+  from the files on every run. Edit the files, never the tables directly.
+- Magnetic variation is stored with WEST as negative. True heading =
+  magnetic heading + mag_var_deg.
+- ACK runway headings and the example_student minimums are placeholders
+  until replaced with real numbers; don't treat them as exact.
 - Pilot minimums (ceiling, visibility, max crosswind) are stored as
   data, not hard-coded, so each pilot can set their own.
 - IFR is the official definition and stays fixed in code: ceiling

@@ -1,0 +1,54 @@
+# Reference data
+
+Small, hand-edited tables that describe airports, runways, and pilot limits.
+Unlike `data/`, this folder **is** saved in git.
+
+These files are the master copy. Each time you run `python load.py ACK`,
+the `airports`, `runways`, and `minimums` database tables are replaced with
+what's in these files. To change something, edit the file here and re-run
+`load.py`.
+
+Open them in any text editor or a spreadsheet app. Keep the first line (the
+column names) as it is.
+
+## airports.csv
+One row per airport.
+
+| Column | Meaning |
+| --- | --- |
+| `station` | IEM station ID, uppercase, no "K" (`ACK`) |
+| `name` | Airport name |
+| `mag_var_deg` | Magnetic variation in degrees. **West is negative** (ACK is about -14.5). True heading = magnetic heading + `mag_var_deg`. |
+| `notes` | Anything worth remembering |
+
+## runways.csv
+One row per runway **end** (each direction you can land), so runway 6/24 is
+two rows: `06` and `24`.
+
+| Column | Meaning |
+| --- | --- |
+| `station` | Which airport (must match `airports.csv`) |
+| `runway` | Runway end as painted, e.g. `06` |
+| `heading_mag` | Magnetic heading in degrees |
+| `approximate` | `yes` if the heading was estimated from the runway number (06 = 60 degrees), `no` if it came from the FAA airport diagram |
+
+ACK's headings are currently **approximate** (runway number x 10). Replace
+them with the exact headings from the FAA airport diagram and change
+`approximate` to `no`.
+
+## minimums.csv
+One row per set of pilot limits. A flight is outside the limits if the
+weather is worse than any of these.
+
+| Column | Meaning |
+| --- | --- |
+| `name` | Whose limits, e.g. `example_student` |
+| `ceiling_ft` | Lowest ceiling allowed, in feet |
+| `vis_day_sm` / `vis_night_sm` | Lowest visibility allowed, in statute miles, by day and at night |
+| `max_wind_kt` | Highest steady wind allowed, in knots |
+| `max_gust_kt` | Highest gust allowed, in knots |
+| `max_crosswind_kt` | Highest crosswind allowed, in knots |
+| `notes` | Where the limits came from |
+
+The `example_student` row is a **placeholder**, not real limits. Replace it
+with the limits from your CFI's solo endorsement.

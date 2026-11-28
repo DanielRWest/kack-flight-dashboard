@@ -112,17 +112,24 @@ IFR (ceiling < 1,000 ft or vis < 3 mi): 3677 reports (25.8%)
 python load.py ACK
 ```
 
-This copies the reports from `data/ACK_metar.csv` into a SQLite database,
-`data/weather.db` (a `metars` table with one row per report). Missing
-values are stored as NULL. Running it again is safe: reports already in the
-database are skipped, so nothing is duplicated. Like the CSV, the database
-isn't stored in git.
+This builds a SQLite database, `data/weather.db`, with four tables:
+
+- `metars`: one row per weather report, copied from `data/ACK_metar.csv`.
+  Missing values are stored as NULL. Running `load.py` again is safe:
+  reports already in the database are skipped, so nothing is duplicated.
+- `airports`, `runways`, `minimums`: copied from the hand-edited files in
+  `reference/` (see `reference/README.md`). These tables are replaced each
+  time, so to change a runway heading or your limits, edit the file and
+  re-run `load.py`.
+
+Like the CSV, the database isn't stored in git (the `reference/` files are).
 
 Example output:
 
 ```
 Added 14264 reports for ACK (2 skipped as duplicates).
 data/weather.db now has 14264 ACK reports.
+Reference data: 1 airports, 4 runway ends, 1 sets of minimums.
 ```
 
 (That's the first run on an empty database.) The 2 skipped reports are known
@@ -137,13 +144,14 @@ pytest
 ```
 
 The tests use a tiny made-up CSV, so they work even before you download any
-data. If everything is working, the last line says `20 passed`.
+data. If everything is working, the last line says `24 passed`.
 
 ## Project layout
 
 ```
 summarize.py            the summary script
-load.py                 loads the CSV into the SQLite database
+load.py                 loads the CSV and reference files into the SQLite database
+reference/              airports, runways, and pilot minimums (hand-edited, in git)
 tests/test_summarize.py tests for summarize.py
 tests/test_load.py      tests for load.py
 requirements.txt        packages to install

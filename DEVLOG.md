@@ -48,14 +48,16 @@ Script output: 2,569 reports, temperature 33 to 78 F (avg 57.8), wind avg 11.3 k
 Each new piece gets a pytest test, per the rules in CLAUDE.md.
 
 **"Can I fly?" check**
-- [ ] Get my CFI's solo endorsement limits to use as my first set of minimums.
+- [ ] Get my CFI's solo endorsement limits and put them in `reference/minimums.csv` in place of the `example_student` placeholder (3,000 ft, 5 mi, 15 kt wind, 20 kt gust, 8 kt crosswind).
 - [ ] Pilot-minimums check: my own ceiling, visibility, wind, gust, and crosswind limits, stored as data (not code), so each report is flagged as within or outside them.
 - [ ] Flight category for each report: VFR / MVFR / IFR / LIFR.
 - [ ] Day vs. night: student visibility minimum is 3 mi by day but 5 mi at night, so the check needs sunrise/sunset times for ACK.
 - [ ] Local time: the data is in UTC; show Eastern time (with daylight saving) in the dashboard.
 
 **Wind and runways**
-- [ ] Airports and runways database table with ACK's runway headings (from the FAA Chart Supplement).
+- [x] Airports, runways, and minimums tables, loaded from hand-edited files in `reference/`.
+- [ ] Put the exact runway headings in `reference/runways.csv`: replace the approximate 60 / 240 / 150 / 330 with the magnetic headings from the FAA airport diagram for ACK, and change `approximate` to `no`.
+- [ ] Check ACK's magnetic variation (currently -14.5, i.e. 14.5° W) on the current sectional chart and update `reference/airports.csv`.
 - [ ] Headwind and crosswind components for each runway. METAR winds are relative to true north but runway numbers are magnetic, so correct for magnetic variation.
 - [ ] Check crosswind limits against gusts too, not just steady wind.
 
