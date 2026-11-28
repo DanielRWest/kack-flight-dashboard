@@ -4,6 +4,9 @@ Dashboard for Nantucket airport (KACK) weather. It imports METAR reports from
 Iowa Environmental Mesonet as CSV, stores them in SQLite, flags conditions
 (e.g. IFR ceilings, strong crosswinds), and shows them in Streamlit.
 
+See ROADMAP.md for the phase plan. Check off items as they're done.
+See DEVLOG.md for the session log; run /log at the end of each session.
+
 ## About me
 I'm learning to code. Explain what you change and why, in plain language.
 Make small changes I can review, not big rewrites.
