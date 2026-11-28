@@ -5,6 +5,40 @@ One entry per work session. Claude Code adds entries when I run `/log`.
 
 ---
 
+## 2026-11-28: Phase 2 started (database and reference tables)
+
+Same day as Phase 1, a week ahead of the Dec 5 start. Two of the Phase 2 roadmap items are done.
+
+### Built
+| Step | What I did | Result |
+| --- | --- | --- |
+| IFR fix | IFR now counts ceiling below 1,000 ft OR visibility below 3 mi (was ceiling only) | 393 → 452 IFR reports in the fall data. Commit 1fca220 |
+| Dev log and roadmap | Added DEVLOG.md, the `/log` command, and ROADMAP.md; CLAUDE.md points to both | Commits 276c45c, c543e3d |
+| load.py | Loads the CSV into SQLite (`data/weather.db`, `metars` table). One row per station + time, `M` stored as NULL, safe to re-run | Commit 3a92333 |
+| Wider data | Re-downloaded Sep 1, 2025 to Nov 27, 2026 (15 months) so every season is included | 14,266 reports in the CSV, 14,264 in the database |
+| Reference tables | `airports`, `runways`, `minimums` loaded from hand-edited CSVs in `reference/` (saved in Git) | Commit 39a1989. Headings and minimums are placeholders |
+
+Tests: 13 → 24, all passing.
+
+### Problems and fixes
+| Problem | Cause | Fix | Lesson |
+| --- | --- | --- | --- |
+| README looked empty on GitHub | Browser was showing an old copy of the page | Refreshed; Claude confirmed it was 118 lines locally, in the commit, and on GitHub | Check the actual source before assuming it's broken |
+| Two reports with the same time (e.g. Sep 14 11:50) | IEM includes an extra, incomplete copy of some reports | Database allows one row per station + time; keeps the first (complete) one and reports how many it skipped | Real data has duplicates; decide which to keep and say so out loud |
+| Fall-only data gave a misleading picture | Weather changes a lot by season | Downloaded 15 months instead of 3 | More data changed the answer: IFR went from 17.6% to 25.8%, max wind from 36 to 48 kt |
+| Runway headings and my limits unknown | Not in the data, and too important to guess | Claude asked me; I chose approximate headings and a placeholder, both clearly labeled, with the real numbers on the to-do list | Placeholders are OK if they're labeled and tracked |
+
+### How AI was used and checked
+- Claude Code wrote load.py, the reference tables, all the new tests, and the README/CLAUDE.md updates. It explained each design before writing code, and asked me about runway headings and minimums instead of guessing.
+- **README check:** Claude followed the README step by step in a fresh copy of the project. The downloaded data matched mine byte for byte.
+- **Database check:** SQL queries on `weather.db` matched numbers I already knew: date range, the Sep 26 36 kt gusting 54 kt max wind row, avg temp 57.8 F, 237 reports under 3 mi visibility.
+- **No duplicates:** ran load.py twice; the second run added 0 reports.
+- **Wider download check:** same columns, every month present, and all 2,569 original reports included unchanged. The old file was backed up before it was replaced.
+- **My idea, checked with data:** I suggested more seasons would be more accurate. A by-season SQL query backed it up: winter is the windiest (max 48 kt), spring the foggiest (24% of reports under 3 mi), and fall the least restrictive.
+- **Tests:** 24 pass, including one that loads the real `reference/` files to catch typos.
+
+---
+
 ## 2026-11-28: Phase 1 complete
 
 From no coding tools to a working, tested project on GitHub in one afternoon (about 2:30 to 4:30 PM ET), six days ahead of the Dec 4 target.
@@ -90,6 +124,13 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 | METAR / IFR | Hourly airport weather report; IFR = ceiling below 1,000 ft or visibility below 3 mi |
 | MVFR | Marginal VFR: ceiling 1,000 to 3,000 ft or visibility 3 to 5 mi; legal VFR but often below a student's limits |
 | Personal minimums | A pilot's own weather limits, stricter than the legal ones (for students, set by the CFI's endorsement) |
+| SQLite / database | A single file that stores data in tables you can search; built into Python |
+| Table / primary key | Rows and columns, like a spreadsheet; the primary key is what makes each row unique (here, station + time) |
+| NULL | SQL's word for "missing"; the database version of `M` |
+| SQL query / JOIN | A question asked of the database (`SELECT ... WHERE ...`); a JOIN combines two tables, like runways with airports |
+| UTC (Zulu) | The time zone METARs use; Eastern time is 5 hours behind in winter |
+| Magnetic variation | The difference between true north and magnetic north (about 14.5° W at ACK). METAR winds are true and runways are magnetic |
+| Slash command | A saved prompt in `.claude/commands/`, run by typing `/name` (like `/log`) |
 
 ## Demo-day talking points
 - **Problem:** As a student pilot on Nantucket I check weather before every flight; this dashboard turns raw reports into clear go/no-go flags. A planning aid, not an official briefing.
