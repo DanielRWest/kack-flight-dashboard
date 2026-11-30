@@ -137,6 +137,69 @@ duplicates in the IEM data: a second, incomplete copy of a report at the same
 time, such as 2026-09-14 11:50. The first, complete one is kept. That's why
 the database has 2 fewer reports than `summarize.py` counts from the CSV.
 
+## Flag issues
+
+```
+python flag.py ACK
+```
+
+This runs the rules in `rules.py` on every report in the database (run
+`load.py` first) and saves the results in two more tables:
+
+- `conditions`: one row per report, VFR included: flight category,
+  ceiling, best runway, headwind, crosswind, and fog risk.
+- `issues`: one row per problem found, with a plain-English reason, e.g.
+  `Gusts 54 kt over my 20 kt limit`. Missing data is listed too (e.g.
+  `Can't check my minimums: visibility missing`), so silence never looks
+  like "all clear".
+
+It checks against the limits in `reference/minimums.csv`. If there's more
+than one set, name whose to use: `python flag.py ACK example_student`.
+Running it again replaces the old results, so after changing your limits or
+runway headings, run `load.py` and then `flag.py` again.
+
+Example output (with the placeholder `example_student` limits):
+
+```
+Checked 14,264 ACK reports against example_student's minimums.
+9,757 reports have at least one issue (22,990 issues in total):
+  flight_category   5,466
+  below_minimums    5,296
+  fog_risk          3,325
+  gust              3,256
+  wind              2,980
+  crosswind         2,667
+Saved to the conditions and issues tables in data/weather.db.
+```
+
+## Query the results with SQL
+
+Macs come with the `sqlite3` tool. Copy and paste any of these:
+
+Issues by rule:
+
+```
+sqlite3 -header -column data/weather.db "SELECT rule, COUNT(*) AS issues FROM issues GROUP BY rule ORDER BY issues DESC;"
+```
+
+Everything wrong with one report (times are UTC):
+
+```
+sqlite3 -header -column data/weather.db "SELECT rule, reason FROM issues WHERE valid = '2026-09-26 06:53';"
+```
+
+Flight category by month:
+
+```
+sqlite3 -header -column data/weather.db "SELECT substr(valid, 1, 7) AS month, SUM(category = 'VFR') AS vfr, SUM(category = 'MVFR') AS mvfr, SUM(category = 'IFR') AS ifr, SUM(category = 'LIFR') AS lifr FROM conditions GROUP BY month;"
+```
+
+Reports with no issues at all:
+
+```
+sqlite3 -header -column data/weather.db "SELECT COUNT(*) AS all_clear FROM conditions c WHERE NOT EXISTS (SELECT 1 FROM issues i WHERE i.station = c.station AND i.valid = c.valid);"
+```
+
 ## Run the tests
 
 ```
@@ -144,7 +207,7 @@ pytest
 ```
 
 The tests use a tiny made-up CSV, so they work even before you download any
-data. If everything is working, the last line says `44 passed`.
+data. If everything is working, the last line says `57 passed`.
 
 ## Project layout
 
@@ -153,9 +216,11 @@ summarize.py            the summary script
 load.py                 loads the CSV and reference files into the SQLite database
 reference/              airports, runways, and pilot minimums (hand-edited, in git)
 rules.py                issue rules (flight category, minimums, wind, gusts, crosswind, fog risk)
+flag.py                 runs the rules on every report; fills the conditions and issues tables
 tests/test_summarize.py tests for summarize.py
 tests/test_load.py      tests for load.py
 tests/test_rules.py     tests for rules.py
+tests/test_flag.py      tests for flag.py
 requirements.txt        packages to install
 pytest.ini              pytest settings
 data/                   downloaded CSV files and weather.db (not stored in git)

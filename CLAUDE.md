@@ -15,6 +15,8 @@ Make small changes I can review, not big rewrites.
 - Activate venv: source .venv/bin/activate
 - Run tests: pytest
 - Load the CSV into the database (data/weather.db): python load.py ACK
+- Run the rules and save conditions + issues: python flag.py ACK
+  (add a minimums name if there's more than one set, e.g. example_student)
 - Print a weather summary: python summarize.py ACK
   (ACK is the correct form; KACK or ack also work and are converted to ACK.
   With no station given, it uses ACK.)
@@ -41,6 +43,12 @@ Make small changes I can review, not big rewrites.
   already IFR/LIFR. Its historical chance comes from fog_outlook_rates()
   run on the loaded data, never from hard-coded percentages. Word it as
   "in past reports like this", not as a forecast.
+- flag.py fills two tables: conditions (one row per report, VFR
+  included) and issues (one row per problem, with a plain-English
+  reason). Missing weather data is an issue ("Can't check ..."); a limit
+  left blank in minimums skips that check. Re-running replaces the
+  results for that station and pilot. Table definitions live in
+  load.py's create_tables().
 - Magnetic variation is stored with WEST as negative. True heading =
   magnetic heading + mag_var_deg.
 - Crosswind: METAR wind directions are TRUE, so always convert runway

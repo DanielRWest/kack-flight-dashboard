@@ -81,6 +81,34 @@ CREATE TABLE IF NOT EXISTS minimums (
 )
 """
 
+# Results of running the rules (filled in by flag.py, not load.py).
+# conditions: one row per report, VFR included, so "all clear" can be shown too.
+CREATE_CONDITIONS = """
+CREATE TABLE IF NOT EXISTS conditions (
+    station       TEXT NOT NULL,
+    valid         TEXT NOT NULL,   -- report time, UTC
+    category      TEXT,            -- VFR, MVFR, IFR, LIFR, or NULL if unknown
+    ceiling_ft    REAL,            -- NULL means no ceiling
+    best_runway   TEXT,            -- runway end with the least crosswind
+    headwind_kt   REAL,            -- on the best runway (negative = tailwind)
+    crosswind_kt  REAL,            -- on the best runway, gusts included
+    fog_risk      TEXT,            -- high, moderate, none, or NULL
+    PRIMARY KEY (station, valid)
+)
+"""
+
+# issues: one row per problem found, with a plain-English reason.
+CREATE_ISSUES = """
+CREATE TABLE IF NOT EXISTS issues (
+    station  TEXT NOT NULL,
+    valid    TEXT NOT NULL,   -- report time, UTC
+    pilot    TEXT NOT NULL,   -- whose minimums were used (minimums.name)
+    rule     TEXT NOT NULL,   -- e.g. flight_category, crosswind, fog_risk
+    reason   TEXT NOT NULL,   -- e.g. "Gusts 54 kt over my 20 kt limit"
+    PRIMARY KEY (station, valid, pilot, rule)
+)
+"""
+
 # For each reference table: its columns (in order), which are numbers, and
 # which are yes/no flags. Anything else is text.
 REFERENCE_TABLES = {
@@ -122,7 +150,8 @@ def to_flag(text):
 
 def create_tables(conn):
     """Create the database tables if they don't exist yet."""
-    for sql in (CREATE_METARS, CREATE_AIRPORTS, CREATE_RUNWAYS, CREATE_MINIMUMS):
+    for sql in (CREATE_METARS, CREATE_AIRPORTS, CREATE_RUNWAYS, CREATE_MINIMUMS,
+                CREATE_CONDITIONS, CREATE_ISSUES):
         conn.execute(sql)
 
 

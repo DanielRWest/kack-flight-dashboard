@@ -20,9 +20,9 @@ Learn: SQL basics (SQLBolt lessons 1 to 12), sqlite3 from Python, pytest, debugg
     (METAR wind is TRUE degrees, runways are MAGNETIC; Nantucket variation is about 14 to 15 degrees W; test this)
   - temperature/dew point spread under 3 C (fog risk)
   - missing or late reports
-- [ ] Save flagged reports to an `issues` table with the reason for each
+- [x] Save flagged reports to an `issues` table with the reason for each
 - [x] Tests for the import and every rule (aim for 8+ tests)
-- [ ] Be able to query issues with SQL
+- [x] Be able to query issues with SQL
 - [ ] Everything committed and pushed by Dec 11
 
 Done when: `pytest` passes with 8+ tests and issues can be queried with SQL.

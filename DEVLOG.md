@@ -100,10 +100,12 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 - [ ] Compare like with like: the data now has two falls (2025 and 2026) but one of every other season, so show each year separately or use averages, not raw counts.
 - [ ] Have `summarize.py` read from the database instead of the CSV, so both tools use the same (de-duplicated) data.
 - [ ] Fog trend rule: warn when the temperature/dew point spread is *shrinking* over several reports (e.g. 6 F to 2 F in two hours). Likely a better early warning than a single report's spread.
+- [ ] Missing-hours check: account for gaps in the breakdown. 153 of 10,872 hourly reports are missing (1.4%), including a 4-day gap (2026-11-06 14:53 to 2026-11-10 16:54 UTC) and a 14-hour gap (2026-02-17 22:53 to 2026-02-18 12:53 UTC). Use percentages rather than raw counts, and flag months with big gaps.
 
 **Data and app**
+- [ ] Late-report rule (build with the live dashboard in Phase 3): if the newest report is more than about 75 minutes old, warn "Latest report is X hours old; don't rely on this" instead of showing old conditions as current.
 - [ ] Handle trace rainfall: `to_number()` would crash on "T" in the rain column (`p01i`); fix before summarizing rainfall.
-- [ ] SQLite database, with a station column on every weather table.
+- [x] SQLite database, with a station column on every weather table.
 - [ ] Streamlit dashboard, clearly labeled as a planning aid, not an official briefing.
 - [ ] More airports (e.g. Martha's Vineyard, MVY) later. Don't build it yet, just don't block it.
 
