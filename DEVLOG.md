@@ -5,6 +5,46 @@ One entry per work session. Claude Code adds entries when I run `/log`.
 
 ---
 
+## Session 3: Phase 2 finished, dashboard built
+
+Finished every Phase 2 item, then built the Phase 3 dashboard: auto-updating data, a go/no-go status card, and a History tab.
+
+### Built
+| Step | What I did | Result |
+| --- | --- | --- |
+| Rules | `rules.py`: flight category (VFR/MVFR/IFR/LIFR), below minimums, wind, gusts, fog risk | Commit 049882d |
+| Crosswind | True/magnetic conversion, best runway, gusts counted, variable wind treated as all crosswind | Commit 85e23e6 |
+| Issues | `flag.py` saves a `conditions` row for every report and an `issues` row per problem, with a plain-English reason; SQL query examples in the README | Commit 0ec76e1; Phase 2 complete (23e1d0d) |
+| Auto-update | `update.py` fetches new reports from IEM, adds them, re-runs the rules (at most every 10 minutes); late-report rule (over 75 minutes old) | Commit f72157a; 57 new reports on the first run |
+| Dashboard | `app.py` (Streamlit): planning-aid banner, verdict GO / CAUTION / NO-GO / UNKNOWN, category, age, best runway, crosswind, reasons, raw METAR | Commit 85b1862 |
+| History tab | Monthly flight category chart with a table toggle, issues table with issue checkboxes, labels inside the oldest bar only where they fit | Commit ba33950 |
+| Dev log | Sessions numbered instead of dated; `/log` updated to match | Commit 4dfa531 |
+
+Tests: 24 → 93, all passing.
+
+### Problems and fixes
+| Problem | Cause | Fix | Lesson |
+| --- | --- | --- | --- |
+| Fog risk flagged 60% of reports | Nantucket's air is humid most of the time, so a 3 C spread is common | Two levels (high 0-1 F, moderate 2-3 F), only when not already IFR, plus the historical chance of IFR within 3 hours | A rule that fires all the time drowns out the useful ones |
+| Claude said fog risk "caught 3,629 of 3,630" fog reports | Circular: the station uses the same spread to decide when to report mist/fog | Claude corrected it and ran a fairer test: does a small spread come *before* IFR? (42% high, 24% moderate, 4% no warning) | Check that a test isn't just measuring the same thing twice |
+| "No warning" baseline looked like 35% | It included reports that were already IFR | Left those out; real baseline 4% | Compare like with like |
+| A test called its made-up storm "the real one" | The real Sep 26 storm's wind was from 050, not 270 | Fixed the comment | Test descriptions should be accurate too |
+| IEM refused a forced update: HTTP 429 | IEM limits how fast you can download | Plain-English message; normally checks at most every 10 minutes | Be polite to free services |
+| Date filter could include an extra day | A pandas date was written as "2026-11-30T00:00", which compares wrongly against report times as text | Plain Python date math, plus a test that the end date is respected | Text comparisons of dates need the exact same format |
+| Standard LIFR magenta too close to IFR red | Failed the normal-vision color check in both modes | LIFR is violet instead (passes every check) | Check colors with math, not by eye |
+| Color checker needs Node.js, which isn't installed | Tool was written in JavaScript | Claude rewrote the same math in Python and confirmed it matches the documented results | Verify a rewritten tool against known answers |
+
+### How AI was used and checked
+- Claude Code wrote rules.py, flag.py, update.py, dashboard.py, app.py and all the tests, explaining each design first. I chose the options (fog levels, auto-update, tab layout, checkboxes, label behavior) and reviewed the dashboard in my browser.
+- **Rule checks on real data:** IFR + LIFR = 3,676, matching summarize.py's 3,677 once its double-counted Apr 3 duplicate is removed. Issue counts matched the rule checks exactly, plus the "can't check" rows for missing data.
+- **Crosswind:** a test fails if the true/magnetic conversion is ever skipped; skipping it would have changed the answer on about 100 reports.
+- **Missing reports:** found 153 missing hourly reports, including a 4-day gap (2026-11-06 to 2026-11-10). Added to the to-do list.
+- **Update safety:** tests use a fake IEM, so they never need the internet; a failed download leaves the data untouched.
+- **Dashboard:** offline page tests check the banner, every verdict, the tabs, the toggle and the checkboxes. The verdict never says GO for old or missing data.
+- **My ideas added to the to-do list:** a flight planner (destination conditions at my ETA), and more seasons of data (done in Session 2).
+
+---
+
 ## Session 2: Phase 2 started (database and reference tables)
 
 Started right after Phase 1, ahead of the Phase 2 schedule. Two of the Phase 2 roadmap items are done.
@@ -137,6 +177,13 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 | UTC (Zulu) | The time zone METARs use; Eastern time is 5 hours behind in winter |
 | Magnetic variation | The difference between true north and magnetic north (about 14.5° W at ACK). METAR winds are true and runways are magnetic |
 | Slash command | A saved prompt in `.claude/commands/`, run by typing `/name` (like `/log`) |
+| Pure function | A function that only uses the values you give it (no files or database), so it's easy to test |
+| Dew point / spread | The temperature at which air becomes saturated; a small temperature-dew point spread means fog is likely |
+| LIFR | Low IFR: ceiling below 500 ft or visibility below 1 mi |
+| Headwind / crosswind | The parts of the wind blowing along and across the runway |
+| TAF | Terminal Aerodrome Forecast: the airport weather forecast (METARs are observations) |
+| HTTP 429 | A website's way of saying "too many requests, slow down" |
+| Streamlit | A Python tool that turns a script into a web page you open in your browser |
 
 ## Demo-day talking points
 - **Problem:** As a student pilot on Nantucket I check weather before every flight; this dashboard turns raw reports into clear go/no-go flags. A planning aid, not an official briefing.
