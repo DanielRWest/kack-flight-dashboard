@@ -23,7 +23,7 @@ from dashboard import (
     describe_weather_codes,
     describe_wind,
     contrast_ratio,
-    describe_limits,
+    checks_turned_off,
     first_bar_labels,
     format_time,
     forecast_periods,
@@ -397,11 +397,9 @@ def test_category_badge():
             assert contrast_ratio(fill, label_text_color(fill)) >= 3
 
 
-def test_describe_limits():
-    limits = {"ceiling_ft": 3000, "vis_day_sm": 5, "vis_night_sm": None, "max_wind_kt": 15,
+def test_checks_turned_off():
+    limits = {"ceiling_ft": 3000, "vis_day_sm": 5, "vis_night_sm": 5, "max_wind_kt": 15,
               "max_gust_kt": 20, "max_crosswind_kt": 8}
-    assert describe_limits(limits) == [
-        ("Ceiling", "3,000 ft"), ("Visibility (day)", "5 mi"), ("Visibility (night)", "Not checked"),
-        ("Wind", "15 kt"), ("Gusts", "20 kt"), ("Crosswind", "8 kt")]
-    # Fractions of a mile aren't rounded (rounding 1.5 up to 2 would misstate the limit).
-    assert describe_limits({**limits, "vis_day_sm": 1.5})[1] == ("Visibility (day)", "1.5 mi")
+    assert checks_turned_off(limits) == []
+    assert checks_turned_off({**limits, "max_gust_kt": None, "ceiling_ft": None}) == [
+        "Lowest ceiling", "Highest gust"]

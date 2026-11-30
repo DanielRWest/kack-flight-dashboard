@@ -7,6 +7,8 @@ It opens in your web browser. It runs only on your computer.
 Settings for testing (normally not needed):
     KACK_DB=path/to/test.db   use a different database
     KACK_OFFLINE=1            never contact IEM or aviationweather.gov (the tests use this)
+    KACK_REFERENCE=folder     use a different reference/ folder (the tests use a copy,
+                              so they never change the real minimums.csv)
 """
 
 import os
@@ -27,7 +29,7 @@ from dashboard import (
     category_cell_style,
     clock,
     category_share_by_month,
-    describe_limits,
+    checks_turned_off,
     describe_ceiling,
     describe_temperature,
     describe_visibility,
@@ -48,12 +50,13 @@ from dashboard import (
     taf_status,
 )
 from flag import flag_reports, load_limits
-from load import DB_PATH
+from load import DB_PATH, REFERENCE_DIR, load_reference, save_minimums
 from summarize import DEFAULT_STATION
 from taf import latest_taf, update_taf
 from update import MIN_MINUTES_BETWEEN_CHECKS, update_station, utc_now
 
 DB = os.environ.get("KACK_DB", DB_PATH)
+REFERENCE = os.environ.get("KACK_REFERENCE", REFERENCE_DIR)
 CHART_HEIGHT_PX = 320
 # Coloring a table's cells is slow for big tables (about 1 second for 23,000
 # rows, on every click), so bigger tables are shown without colors.
@@ -345,11 +348,53 @@ with settings_tab:
     st.selectbox("Whose minimums", names, key="pilot",
                  help="The pilot limits used for the verdict and the issues.")
     _, limits = load_limits(conn, pilot)
-    st.markdown(f"**{pilot}'s limits**")
-    st.table({"Limit": [label for label, _ in describe_limits(limits)],
-              "Value": [text for _, text in describe_limits(limits)]})
-    if limits["notes"]:
-        st.caption(f"Notes: {limits['notes']}")
-    st.caption("To change these, edit reference/minimums.csv and run: python load.py ACK")
+    saved_message = st.session_state.pop("limits_saved", None)
+    if saved_message:
+        st.success(saved_message, icon="✅")
+
+    # The limits form. Nothing changes until Save is clicked. Keys include the
+    # pilot's name, so switching pilots shows that pilot's numbers.
+    with st.form(f"limits_{pilot}"):
+        st.markdown(f"**{pilot}'s limits**")
+        c1, c2, c3 = st.columns(3)
+        new = {
+            "ceiling_ft": c1.number_input("Lowest ceiling (ft)", value=limits["ceiling_ft"],
+                                          min_value=0.0, step=100.0, format="%g", placeholder="Not checked"),
+            "vis_day_sm": c2.number_input("Lowest visibility, day (mi)", value=limits["vis_day_sm"],
+                                          min_value=0.0, step=0.5, format="%g", placeholder="Not checked"),
+            "vis_night_sm": c3.number_input("Lowest visibility, night (mi)", value=limits["vis_night_sm"],
+                                            min_value=0.0, step=0.5, format="%g", placeholder="Not checked",
+                                            help="Not used yet: the dashboard can't tell day from night, "
+                                                 "so it uses the day visibility for now."),
+            "max_wind_kt": c1.number_input("Highest wind (kt)", value=limits["max_wind_kt"],
+                                           min_value=0.0, step=1.0, format="%g", placeholder="Not checked"),
+            "max_gust_kt": c2.number_input("Highest gust (kt)", value=limits["max_gust_kt"],
+                                           min_value=0.0, step=1.0, format="%g", placeholder="Not checked"),
+            "max_crosswind_kt": c3.number_input("Highest crosswind (kt)", value=limits["max_crosswind_kt"],
+                                                min_value=0.0, step=1.0, format="%g", placeholder="Not checked"),
+        }
+        new["notes"] = st.text_input("Notes", value=limits["notes"] or "",
+                                     help="Where these limits came from, e.g. your CFI's solo endorsement.")
+        save = st.form_submit_button("Save", type="primary")
+
+    if save:
+        try:
+            save_minimums(pilot, new, REFERENCE)
+            load_reference(conn, REFERENCE)
+            with st.spinner("Re-running the rules with the new limits..."):
+                flag_reports(conn, station, pilot)
+        except (ValueError, OSError) as problem:
+            st.error(f"Not saved: {problem}")
+        else:
+            st.session_state["limits_saved"] = f"Saved {pilot}'s limits to reference/minimums.csv."
+            st.rerun()
+
+    off = checks_turned_off(limits)
+    if off:
+        st.warning(f"Not checked, because they're blank: {', '.join(off)}. "
+                   "Fill in a box and save to turn that check on.")
+    st.caption("Saved to reference/minimums.csv (the master copy), so the change is kept "
+               "and shows up in Git. To turn a check off on purpose, leave that limit blank "
+               "in the file and run: python load.py ACK")
 
 conn.close()

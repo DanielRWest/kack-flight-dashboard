@@ -51,5 +51,9 @@ weather is worse than any of these.
 | `max_crosswind_kt` | Highest crosswind allowed, in knots |
 | `notes` | Where the limits came from |
 
+You can also change a pilot's limits in the dashboard's **Settings** tab,
+which saves them to this file. A blank limit means that check is skipped;
+the dashboard warns about it, and only this file can make a limit blank.
+
 The `example_student` row is a **placeholder**, not real limits. Replace it
 with the limits from your CFI's solo endorsement.

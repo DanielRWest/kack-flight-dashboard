@@ -91,6 +91,12 @@ Make small changes I can review, not big rewrites.
   colored (styling is slow and runs on every click).
 - The accent color (.streamlit/config.toml) is slate blue, not Streamlit's
   default red, so controls never look like an IFR warning.
+- The Settings tab edits pilot limits through load.save_minimums(), which
+  writes reference/minimums.csv (only that pilot's row, via a temporary
+  file swapped in) and then reloads it with load_reference(). It never
+  writes the minimums table directly. load.limit_problems() rejects values
+  outside sensible ranges (likely typos). App tests set KACK_REFERENCE to a
+  temporary copy so they never change the real reference files.
 - Magnetic variation is stored with WEST as negative. True heading =
   magnetic heading + mag_var_deg.
 - Crosswind: METAR wind directions are TRUE, so always convert runway

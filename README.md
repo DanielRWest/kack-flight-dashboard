@@ -241,8 +241,10 @@ section) and the raw TAF. It warns if the TAF has expired. Your wind and
 crosswind limits aren't checked against the forecast yet.
 
 The **Settings** tab (at the right of the tab bar) is where you choose whose
-minimums to use, and shows those limits. To change the limits, edit
-`reference/minimums.csv` and run `python load.py ACK`.
+minimums to use and change them: edit the boxes and click **Save**. The
+limits are checked for typos (e.g. a 30,000 ft ceiling), saved to
+`reference/minimums.csv`, and the rules re-run, so the verdict updates right
+away. Commit the file afterwards to keep the change in Git.
 
 The **History** tab has a date filter, a chart of the share of
 VFR / MVFR / IFR / LIFR reports in each month (hover a bar for details; the
@@ -306,7 +308,7 @@ pytest
 ```
 
 The tests use a tiny made-up CSV, so they work even before you download any
-data. If everything is working, the last line says `156 passed`.
+data. If everything is working, the last line says `163 passed`.
 
 ## Project layout
 

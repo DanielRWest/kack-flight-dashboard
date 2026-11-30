@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pandas as pd
 
+from load import LIMIT_NAMES
 from rules import describe_age, report_is_late
 from taf import change_times, describe_weather, forecast_at, worst_category
 
@@ -227,23 +228,10 @@ def needs_flagging(conn, station, pilot):
     return checked < reports or has_issues is None
 
 
-def describe_limits(limits):
-    """A pilot's limits as (label, text) pairs for the Settings tab.
-    A blank limit means that check is skipped."""
-    def show(value, unit):
-        return "Not checked" if value is None else f"{value:,.0f} {unit}"
-
-    def miles(value):
-        # Visibility can be a fraction (e.g. 1.5 mi), so don't round it.
-        return "Not checked" if value is None else f"{value:g} mi"
-    return [
-        ("Ceiling", show(limits["ceiling_ft"], "ft")),
-        ("Visibility (day)", miles(limits["vis_day_sm"])),
-        ("Visibility (night)", miles(limits["vis_night_sm"])),
-        ("Wind", show(limits["max_wind_kt"], "kt")),
-        ("Gusts", show(limits["max_gust_kt"], "kt")),
-        ("Crosswind", show(limits["max_crosswind_kt"], "kt")),
-    ]
+def checks_turned_off(limits):
+    """Names of the limits left blank, so those checks are skipped, e.g. ["Highest gust"].
+    The ceiling and visibility check needs both a ceiling and a day visibility."""
+    return [label for column, label in LIMIT_NAMES.items() if limits.get(column) is None]
 
 
 def limits_are_placeholder(conn, pilot):

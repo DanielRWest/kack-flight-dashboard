@@ -13,8 +13,10 @@ so nothing gets duplicated.
 """
 
 import csv
+import os
 import sqlite3
 import sys
+from pathlib import Path
 
 from summarize import DEFAULT_STATION, data_path, normalize_station, to_number
 
@@ -224,6 +226,80 @@ def load_reference(conn, folder=REFERENCE_DIR):
         counts[table] = len(records)
     conn.commit()
     return counts
+
+
+# Sensible ranges for each pilot limit: (lowest, highest, unit). Anything outside
+# is almost certainly a typo (e.g. 30000 for a 3000 ft ceiling), so it isn't saved.
+LIMIT_RANGES = {
+    "ceiling_ft": (100, 20000, "ft"),
+    "vis_day_sm": (0.25, 10, "mi"),
+    "vis_night_sm": (0.25, 10, "mi"),
+    "max_wind_kt": (1, 60, "kt"),
+    "max_gust_kt": (1, 60, "kt"),
+    "max_crosswind_kt": (1, 60, "kt"),
+}
+
+LIMIT_NAMES = {
+    "ceiling_ft": "Lowest ceiling",
+    "vis_day_sm": "Lowest visibility (day)",
+    "vis_night_sm": "Lowest visibility (night)",
+    "max_wind_kt": "Highest wind",
+    "max_gust_kt": "Highest gust",
+    "max_crosswind_kt": "Highest crosswind",
+}
+
+
+def limit_problems(values):
+    """What's wrong with a set of pilot limits, as plain-English sentences.
+
+    values is a dict of minimums columns; a blank limit (None) is allowed and
+    means that check is skipped. Returns [] if everything makes sense.
+    """
+    problems = []
+    for column, (low, high, unit) in LIMIT_RANGES.items():
+        value = values.get(column)
+        if value is not None and not low <= value <= high:
+            problems.append(f"{LIMIT_NAMES[column]} must be between {low:g} and {high:,g} {unit} "
+                            f"(it was {value:,g})")
+    return problems
+
+
+def save_minimums(name, values, folder=REFERENCE_DIR):
+    """Change one pilot's limits in minimums.csv, the master copy.
+
+    values: dict of minimums columns to change (numbers, None for blank, or
+    text for notes). Only that pilot's row changes; other rows and columns
+    stay as they are. The file is written to a temporary copy first and then
+    swapped in, so it's never left half-written.
+    Raises ValueError (and changes nothing) if a value doesn't make sense or
+    the pilot isn't in the file. Run load_reference afterwards to update the
+    database.
+    """
+    problems = limit_problems(values)
+    if problems:
+        raise ValueError("; ".join(problems))
+    path = Path(folder) / "minimums.csv"
+    with open(path, newline="") as f:
+        reader = csv.DictReader(f)
+        columns, rows = reader.fieldnames, list(reader)
+    row = next((r for r in rows if r["name"].strip() == name), None)
+    if row is None:
+        raise ValueError(f"No minimums named '{name}' in {path}")
+    for column, value in values.items():
+        if column not in columns:
+            raise ValueError(f"{path} has no column named '{column}'")
+        if value is None:
+            row[column] = ""
+        elif isinstance(value, (int, float)):
+            row[column] = f"{value:g}"  # 3000.0 is written as 3000
+        else:
+            row[column] = str(value).strip()
+    temporary = path.with_name(path.name + ".tmp")
+    with open(temporary, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=columns, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    os.replace(temporary, path)
 
 
 def load_rows(conn, rows):

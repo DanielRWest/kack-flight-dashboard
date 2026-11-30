@@ -5,7 +5,17 @@ from pathlib import Path
 
 import pytest
 
-from load import create_tables, load_csv, load_reference, main, row_to_record, to_flag, to_text
+from load import (
+    create_tables,
+    limit_problems,
+    load_csv,
+    load_reference,
+    main,
+    row_to_record,
+    save_minimums,
+    to_flag,
+    to_text,
+)
 
 # The project's real reference/ folder (one level up from tests/).
 REAL_REFERENCE_DIR = Path(__file__).parent.parent / "reference"
@@ -177,3 +187,59 @@ def test_main_loads_the_chosen_station_into_the_database(tmp_path, monkeypatch, 
     conn = sqlite3.connect(tmp_path / "data" / "weather.db")
     assert conn.execute("SELECT COUNT(*) FROM metars").fetchone()[0] == 2
     conn.close()
+
+
+# --- Saving pilot limits (the Settings tab) ---
+
+MINIMUMS_CSV = (
+    "name,ceiling_ft,vis_day_sm,vis_night_sm,max_wind_kt,max_gust_kt,max_crosswind_kt,notes\n"
+    'student,3000,5,5,15,20,8,"PLACEHOLDER, not real"\n'
+    "other,2000,3,5,20,25,12,From my CFI\n"
+)
+GOOD_LIMITS = {"ceiling_ft": 2500.0, "vis_day_sm": 4.0, "vis_night_sm": 5.0, "max_wind_kt": 15.0,
+               "max_gust_kt": 22.0, "max_crosswind_kt": 10.0, "notes": "Solo endorsement, Nov 2026"}
+
+
+def write_minimums(tmp_path):
+    (tmp_path / "minimums.csv").write_text(MINIMUMS_CSV)
+    return tmp_path / "minimums.csv"
+
+
+def test_limit_problems():
+    assert limit_problems(GOOD_LIMITS) == []
+    assert limit_problems({"max_gust_kt": None}) == []  # blank means "don't check"
+    assert limit_problems({"ceiling_ft": 30000}) == [
+        "Lowest ceiling must be between 100 and 20,000 ft (it was 30,000)"]
+    assert limit_problems({"max_crosswind_kt": 0}) == [
+        "Highest crosswind must be between 1 and 60 kt (it was 0)"]
+    assert len(limit_problems({"vis_day_sm": -1, "max_wind_kt": 99})) == 2
+
+
+def test_save_minimums_changes_only_that_pilots_row(tmp_path):
+    path = write_minimums(tmp_path)
+    save_minimums("student", {**GOOD_LIMITS, "max_gust_kt": None}, tmp_path)
+    assert path.read_text() == (
+        "name,ceiling_ft,vis_day_sm,vis_night_sm,max_wind_kt,max_gust_kt,max_crosswind_kt,notes\n"
+        "student,2500,4,5,15,,10,\"Solo endorsement, Nov 2026\"\n"   # whole numbers stay whole
+        "other,2000,3,5,20,25,12,From my CFI\n"                    # unchanged
+    )
+
+
+def test_saved_limits_load_into_the_database(conn, tmp_path):
+    write_reference(tmp_path)
+    write_minimums(tmp_path)
+    save_minimums("student", {**GOOD_LIMITS, "vis_day_sm": 1.5}, tmp_path)
+    load_reference(conn, str(tmp_path))
+    row = conn.execute("SELECT ceiling_ft, vis_day_sm, max_gust_kt, notes FROM minimums "
+                       "WHERE name = 'student'").fetchone()
+    assert row == (2500, 1.5, 22, "Solo endorsement, Nov 2026")
+
+
+def test_bad_limits_change_nothing(tmp_path):
+    path = write_minimums(tmp_path)
+    with pytest.raises(ValueError, match="Lowest ceiling must be between"):
+        save_minimums("student", {**GOOD_LIMITS, "ceiling_ft": 30000}, tmp_path)
+    with pytest.raises(ValueError, match="No minimums named 'nobody'"):
+        save_minimums("nobody", GOOD_LIMITS, tmp_path)
+    assert path.read_text() == MINIMUMS_CSV
+    assert not (tmp_path / "minimums.csv.tmp").exists()

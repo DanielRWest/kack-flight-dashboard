@@ -57,11 +57,25 @@ def save_test_taf(path, hours_from_now):
     conn.close()
 
 
+def make_reference(folder):
+    """Reference files matching make_db's tables. The page uses these (not the
+    real reference/ folder), so tests never change the real minimums.csv."""
+    folder.mkdir(exist_ok=True)
+    (folder / "airports.csv").write_text(
+        "station,name,mag_var_deg,timezone,notes\nACK,Test,-14.5,America/New_York,\n")
+    (folder / "runways.csv").write_text("station,runway,heading_mag,approximate\nACK,06,60,yes\nACK,24,240,yes\n")
+    (folder / "minimums.csv").write_text(
+        "name,ceiling_ft,vis_day_sm,vis_night_sm,max_wind_kt,max_gust_kt,max_crosswind_kt,notes\n"
+        "tester,3000,5,5,15,20,8,PLACEHOLDER\n")
+    return folder
+
+
 def run_app(tmp_path, monkeypatch, report_age_minutes=10, gust=None, taf_hours=None):
     db = tmp_path / "test.db"
     make_db(db, report_age_minutes, gust)
     if taf_hours:
         save_test_taf(db, taf_hours)
+    monkeypatch.setenv("KACK_REFERENCE", str(make_reference(tmp_path / "reference")))
     monkeypatch.setenv("KACK_DB", str(db))
     monkeypatch.setenv("KACK_OFFLINE", "1")
     app = AppTest.from_file(APP, default_timeout=30)
@@ -190,9 +204,56 @@ def test_settings_tab_chooses_whose_minimums(tmp_path, monkeypatch):
     settings = app.tabs[2]
     assert settings.selectbox[0].label == "Whose minimums"
     assert settings.selectbox[0].value == "tester"
-    limits = settings.table[0].value
-    assert list(limits["Value"]) == ["3,000 ft", "5 mi", "5 mi", "15 kt", "20 kt", "8 kt"]
+    values = {n.label: n.value for n in settings.number_input}
+    assert values == {"Lowest ceiling (ft)": 3000, "Lowest visibility, day (mi)": 5,
+                      "Lowest visibility, night (mi)": 5, "Highest wind (kt)": 15,
+                      "Highest gust (kt)": 20, "Highest crosswind (kt)": 8}
     assert "⛔ NO-GO" in verdict_text(app)  # 25 kt gusts are over tester's 20 kt limit
+
+
+def limit_box(app, label):
+    return next(n for n in app.tabs[2].number_input if n.label.startswith(label))
+
+
+def test_saving_limits_updates_the_file_and_the_verdict(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch, gust=25)
+    assert "⛔ NO-GO" in verdict_text(app)
+    limit_box(app, "Highest gust").set_value(30.0)
+    app.tabs[2].text_input[0].set_value("From my CFI")
+    app.tabs[2].button[0].click().run()   # Save
+    assert not app.exception, app.exception
+    saved = (tmp_path / "reference" / "minimums.csv").read_text()
+    assert "tester,3000,5,5,15,30,8,From my CFI" in saved
+    assert "✅ GO" in verdict_text(app)    # 25 kt gusts are now within the 30 kt limit
+    assert any("Saved tester's limits" in s.value for s in app.success)
+    assert "placeholder set of limits" not in all_text(app)  # the notes no longer say PLACEHOLDER
+
+
+def test_bad_limits_are_not_saved(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch)
+    before = (tmp_path / "reference" / "minimums.csv").read_text()
+    limit_box(app, "Lowest ceiling").set_value(30000.0)
+    app.tabs[2].button[0].click().run()
+    assert any("Not saved: Lowest ceiling must be between 100 and 20,000 ft" in e.value for e in app.error)
+    assert (tmp_path / "reference" / "minimums.csv").read_text() == before
+
+
+def test_blank_limit_warns_and_stays_blank_when_saving(tmp_path, monkeypatch):
+    db = tmp_path / "test.db"
+    app = run_app(tmp_path, monkeypatch)
+    # A pilot whose crosswind limit was left blank in the file (and so in the database).
+    conn = sqlite3.connect(db)
+    conn.execute("UPDATE minimums SET max_crosswind_kt = NULL")
+    conn.commit()
+    conn.close()
+    path = tmp_path / "reference" / "minimums.csv"
+    path.write_text(path.read_text().replace("20,8,", "20,,"))
+    app.run()
+    assert limit_box(app, "Highest crosswind").value is None
+    assert any("Not checked, because they're blank: Highest crosswind" in w.value for w in app.warning)
+    limit_box(app, "Highest wind").set_value(18.0)
+    app.tabs[2].button[0].click().run()
+    assert "tester,3000,5,5,18,20,,PLACEHOLDER" in path.read_text()
 
 
 def test_switching_pilots_changes_the_verdict(tmp_path, monkeypatch):
