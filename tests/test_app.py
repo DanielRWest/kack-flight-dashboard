@@ -23,7 +23,7 @@ def make_db(path, report_age_minutes, gust):
     valid = (utc_now() - timedelta(minutes=report_age_minutes)).strftime("%Y-%m-%d %H:%M")
     conn = sqlite3.connect(path)
     create_tables(conn)
-    conn.execute("INSERT INTO airports VALUES ('ACK', 'Test', -14.5, NULL)")
+    conn.execute("INSERT INTO airports VALUES ('ACK', 'Test', -14.5, NULL, 'America/New_York')")
     conn.executemany("INSERT INTO runways VALUES ('ACK', ?, ?, 1)", [("06", 60), ("24", 240)])
     conn.execute("INSERT INTO minimums VALUES ('tester', 3000, 5, 5, 15, 20, 8, 'PLACEHOLDER')")
     conn.execute(
@@ -78,31 +78,140 @@ def all_text(app):
     return "\n".join(str(p) for p in parts)
 
 
+def verdict_text(app):
+    """The text in the status bar, e.g. "### ✅ GO\nwithin tester's minimums"."""
+    return next(m.value for m in app.markdown if m.value.startswith("### "))
+
+
+def test_header_airport_code_is_a_picker(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch)
+    assert app.title[0].value == "Flight Conditions"
+    assert "Test" in all_text(app)  # the airport's name, from the airports table
+    # The list that drops down from the "ACK" button in the heading.
+    picker = app.radio(key="station")
+    assert picker.value == "ACK" and picker.options == ["ACK · Test"]
+
+
+def test_picking_another_airport_switches_the_page(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch)
+    conn = sqlite3.connect(tmp_path / "test.db")
+    conn.execute("INSERT INTO airports VALUES ('MVY', 'Vineyard Test', -14.5, NULL, 'America/New_York')")
+    conn.commit()
+    conn.close()
+    app.run()  # the list now has two airports
+    app.radio(key="station").set_value("MVY").run()
+    assert app.radio(key="station").value == "MVY"
+    assert "Vineyard Test" in all_text(app)
+    assert any("No MVY reports" in e.value for e in app.error)
+
+
+def test_refresh_forces_a_new_download(tmp_path, monkeypatch):
+    # Online this time, with fake downloads that remember whether they were forced.
+    calls = []
+
+    def fake_update(conn, station, now, force=False):
+        calls.append(("reports", force))
+        return {"status": "skipped", "added": 0, "newest": None, "error": None}
+
+    def fake_taf(conn, station, now, force=False):
+        calls.append(("taf", force))
+        return {"status": "skipped", "new": False, "error": None}
+
+    monkeypatch.setattr("update.update_station", fake_update)
+    monkeypatch.setattr("taf.update_taf", fake_taf)
+    db = tmp_path / "test.db"
+    make_db(db, 10, None)
+    monkeypatch.setenv("KACK_DB", str(db))
+    monkeypatch.delenv("KACK_OFFLINE", raising=False)
+    app = AppTest.from_file(APP, default_timeout=30)
+    app.run()
+    assert calls == [("reports", False), ("taf", False)]  # normal page load: not forced
+    calls.clear()
+    app.button(key="refresh").click().run()
+    assert calls == [("reports", True), ("taf", True)]    # Refresh: forced
+    calls.clear()
+    app.run()
+    assert calls == [("reports", False), ("taf", False)]  # and only once
+
+
+def test_refresh_button_is_in_the_status_bar(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch)
+    refresh = app.button(key="refresh")
+    assert refresh.label == "Refresh"
+    assert refresh.disabled  # tests run offline, so it can't contact IEM
+
+
 def test_page_shows_banner_and_go(tmp_path, monkeypatch):
     app = run_app(tmp_path, monkeypatch)
     text = all_text(app)
     assert "Planning aid only, not an official weather briefing" in text
-    assert app.success and "GO" in app.success[0].value
+    assert "✅ GO" in verdict_text(app)
     assert "KACK TEST REPORT" in text
     assert "placeholder set of limits" in text
     assert "runway headings are approximate" in text
 
 
+def test_latest_tab_shows_the_numbers_at_a_glance(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch, gust=30)
+    values = {m.label: m.value for m in app.metric}
+    assert values["Wind (true)"] == "225° at 8 G30 kt"
+    assert values["Visibility"] == "10+ mi"
+    assert values["Ceiling"] == "None"
+    assert values["Temp / dew point"] == "50° / 30°F"
+    assert values["Report time"].endswith((" AM EST", " PM EST", " AM EDT", " PM EDT"))
+
+
+def test_flight_category_is_a_colored_badge(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch)
+    badges = [m.value for m in app.markdown if "Flight category" in m.value]
+    assert badges and ">VFR</span>" in badges[0]
+
+
 def test_page_shows_no_go_with_reason(tmp_path, monkeypatch):
     app = run_app(tmp_path, monkeypatch, gust=30)
-    assert app.error and "NO-GO" in app.error[0].value
+    assert "⛔ NO-GO" in verdict_text(app)
     assert "Gusts 30 kt over my 20 kt limit" in all_text(app)
 
 
 def test_page_shows_unknown_when_report_is_late(tmp_path, monkeypatch):
     app = run_app(tmp_path, monkeypatch, report_age_minutes=180)
-    assert app.error and "UNKNOWN" in app.error[0].value
-    assert "3 hours old" in app.error[0].value
+    assert "🕒 UNKNOWN" in verdict_text(app)
+    assert "3 hours old" in verdict_text(app)
 
 
-def test_page_has_three_tabs(tmp_path, monkeypatch):
+def test_page_has_three_tabs_and_no_sidebar(tmp_path, monkeypatch):
     app = run_app(tmp_path, monkeypatch)
-    assert [t.label for t in app.tabs] == ["Latest report", "Forecast (TAF)", "History"]
+    assert [t.label for t in app.tabs] == ["Latest report", "History", "Settings"]
+    assert len(app.sidebar) == 0
+
+
+def test_settings_tab_chooses_whose_minimums(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch, gust=25)
+    settings = app.tabs[2]
+    assert settings.selectbox[0].label == "Whose minimums"
+    assert settings.selectbox[0].value == "tester"
+    limits = settings.table[0].value
+    assert list(limits["Value"]) == ["3,000 ft", "5 mi", "5 mi", "15 kt", "20 kt", "8 kt"]
+    assert "⛔ NO-GO" in verdict_text(app)  # 25 kt gusts are over tester's 20 kt limit
+
+
+def test_switching_pilots_changes_the_verdict(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch, gust=25)
+    conn = sqlite3.connect(tmp_path / "test.db")
+    conn.execute("INSERT INTO minimums VALUES ('gusty', 3000, 5, 5, 15, 30, 20, NULL)")
+    conn.commit()
+    conn.close()
+    app.run()
+    app.tabs[2].selectbox[0].set_value("gusty").run()
+    assert "✅ GO" in verdict_text(app)  # 25 kt gusts are within gusty's 30 kt limit
+    assert "gusty's minimums" in verdict_text(app)
+
+
+def test_forecast_is_a_subheading_in_the_latest_report_tab(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch, taf_hours=(-1, 23))
+    latest = app.tabs[0]
+    assert [h.value for h in latest.subheader] == ["Forecast (TAF)"]
+    assert list(latest.dataframe[0].value["Category"]) == ["IFR", "VFR"]
 
 
 def test_forecast_tab_shows_the_saved_taf(tmp_path, monkeypatch):

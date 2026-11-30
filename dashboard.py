@@ -3,7 +3,9 @@
 Nothing here uses Streamlit, so it can all be tested with pytest.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from fractions import Fraction
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pandas as pd
 
@@ -48,15 +50,18 @@ def latest_status(conn, station, pilot, now):
     """Everything the status card needs about the station's newest report, or None.
 
     Returns a dict with: valid, age, late, verdict, category, best_runway,
-    headwind_kt, crosswind_kt, metar, issues (list of (rule, reason)).
+    headwind_kt, crosswind_kt, metar, issues (list of (rule, reason)), and the
+    report's values: wind_dir, wind_kt, gust_kt, visibility_sm, ceiling_ft,
+    temp_f, dewpoint_f, weather_codes.
     """
     row = conn.execute(
-        "SELECT m.valid, m.metar, c.category, c.best_runway, c.headwind_kt, c.crosswind_kt "
+        "SELECT m.valid, m.metar, c.category, c.best_runway, c.headwind_kt, c.crosswind_kt, "
+        "m.drct, m.sknt, m.gust, m.vsby, c.ceiling_ft, m.tmpf, m.dwpf, m.wxcodes "
         "FROM metars m LEFT JOIN conditions c USING (station, valid) "
         "WHERE m.station = ? ORDER BY m.valid DESC LIMIT 1", (station,)).fetchone()
     if row is None:
         return None
-    valid, metar, category, best_runway, headwind, crosswind = row
+    valid, metar, category, best_runway, headwind, crosswind = row[:6]
     issues = conn.execute(
         "SELECT rule, reason FROM issues WHERE station = ? AND valid = ? AND pilot = ? ORDER BY rowid",
         (station, valid, pilot)).fetchall()
@@ -73,7 +78,138 @@ def latest_status(conn, station, pilot, now):
         "crosswind_kt": crosswind,
         "metar": metar,
         "issues": issues,
+        **dict(zip(["wind_dir", "wind_kt", "gust_kt", "visibility_sm", "ceiling_ft",
+                    "temp_f", "dewpoint_f", "weather_codes"], row[6:])),
     }
+
+
+# --- Plain-English versions of a report's values, for the at-a-glance row ---
+
+
+def describe_wind(direction, speed, gust):
+    """e.g. "140° at 12 kt", "200° at 15 G25 kt", "Calm", "Variable at 5 kt", "Missing"."""
+    if speed is None:
+        return "Missing"
+    if speed == 0:
+        return "Calm"
+    gusts = f" G{gust:.0f}" if gust else ""
+    where = "Variable" if direction is None else f"{direction:03.0f}°"
+    return f"{where} at {speed:.0f}{gusts} kt"
+
+
+def describe_visibility(visibility_sm):
+    """e.g. "9 mi", "1/2 mi", or "Missing". 10 is the most a report gives (10 or more)."""
+    if visibility_sm is None:
+        return "Missing"
+    if visibility_sm >= 10:
+        return "10+ mi"
+    if visibility_sm < 1:
+        return f"{Fraction(visibility_sm).limit_denominator(16)} mi"
+    return f"{visibility_sm:g} mi"
+
+
+def describe_ceiling(ceiling_ft):
+    """e.g. "7,000 ft", or "None" when there's no broken or overcast layer."""
+    return "None" if ceiling_ft is None else f"{ceiling_ft:,.0f} ft"
+
+
+def describe_temperature(temp_f, dewpoint_f):
+    """e.g. "53° / 51°F", with "?" for a missing value."""
+    def show(value):
+        return "?" if value is None else f"{value:.0f}°"
+    return f"{show(temp_f)} / {show(dewpoint_f)}F"
+
+
+# METAR weather codes in plain words.
+WEATHER_INTENSITY = {"-": "light", "+": "heavy"}
+WEATHER_DESCRIPTORS = {
+    "MI": "shallow", "BC": "patches of", "PR": "partial", "DR": "drifting", "BL": "blowing",
+    "SH": "showers of", "TS": "thunderstorm with", "FZ": "freezing",
+}
+# A descriptor written on its own, e.g. "TS" (thunderstorm, no rain mentioned).
+DESCRIPTOR_ALONE = {"SH": "showers", "TS": "thunderstorm"}
+WEATHER_PHENOMENA = {
+    "DZ": "drizzle", "RA": "rain", "SN": "snow", "SG": "snow grains", "IC": "ice crystals",
+    "PL": "ice pellets", "GR": "hail", "GS": "small hail", "UP": "unknown precipitation",
+    "BR": "mist", "FG": "fog", "FU": "smoke", "VA": "volcanic ash", "DU": "dust",
+    "SA": "sand", "HZ": "haze", "PY": "spray", "PO": "dust whirls", "SQ": "squalls",
+    "FC": "funnel cloud", "SS": "sandstorm", "DS": "duststorm",
+}
+
+
+def describe_weather_code(code):
+    """One METAR weather code in words, e.g. "-RA" -> "light rain",
+    "+TSRA" -> "heavy thunderstorm with rain", "VCSH" -> "showers nearby".
+    A code it doesn't know is returned as it is."""
+    rest, words, nearby = code, [], False
+    if rest[:1] in WEATHER_INTENSITY:
+        words.append(WEATHER_INTENSITY[rest[0]])
+        rest = rest[1:]
+    if rest.startswith("VC"):
+        nearby, rest = True, rest[2:]
+    parts = [rest[i:i + 2] for i in range(0, len(rest), 2)]
+    if not parts or any(p not in WEATHER_DESCRIPTORS and p not in WEATHER_PHENOMENA for p in parts):
+        return code
+    descriptors = [p for p in parts if p in WEATHER_DESCRIPTORS]
+    phenomena = [WEATHER_PHENOMENA[p] for p in parts if p in WEATHER_PHENOMENA]
+    if phenomena:
+        words += [WEATHER_DESCRIPTORS[d] for d in descriptors] + [" and ".join(phenomena)]
+    else:
+        words += [DESCRIPTOR_ALONE.get(d, WEATHER_DESCRIPTORS[d]) for d in descriptors]
+    return " ".join(words) + (" nearby" if nearby else "")
+
+
+def describe_weather_codes(codes):
+    """A report's weather codes in words, e.g. "-RA BR" -> "Light rain, mist".
+    None if there's no weather."""
+    if not codes or not codes.strip():
+        return None
+    text = ", ".join(describe_weather_code(code) for code in codes.split())
+    return text[0].upper() + text[1:]
+
+
+def airport_choices(conn):
+    """The airports in the database as (station, name) pairs, by station ID."""
+    return conn.execute("SELECT station, name FROM airports ORDER BY station").fetchall()
+
+
+# --- Local time ---
+
+
+def airport_zone(conn, station):
+    """The airport's local time zone (from the airports table), or None if it's
+    blank or not a real zone name, in which case times are shown in UTC only."""
+    row = conn.execute("SELECT timezone FROM airports WHERE station = ?", (station,)).fetchone()
+    if row is None or not row[0]:
+        return None
+    try:
+        return ZoneInfo(row[0].strip())
+    except (ZoneInfoNotFoundError, ValueError):
+        return None
+
+
+def to_local(utc_time, zone):
+    """A UTC time (without a time zone, like the data) in the local zone."""
+    return utc_time.replace(tzinfo=timezone.utc).astimezone(zone)
+
+
+def clock(local_time):
+    """e.g. "5:53 AM EST"."""
+    hour = local_time.strftime("%I").lstrip("0")
+    return f"{hour}:{local_time:%M %p %Z}"
+
+
+def format_time(utc_time, zone):
+    """e.g. "Mon Nov 30, 5:53 AM EST (10:53Z)", or "Mon Nov 30, 10:53 UTC" without a zone."""
+    if zone is None:
+        return f"{utc_time:%a %b} {utc_time.day}, {utc_time:%H:%M} UTC"
+    local = to_local(utc_time, zone)
+    return f"{local:%a %b} {local.day}, {clock(local)} ({utc_time:%H:%M}Z)"
+
+
+def short_time(utc_time, zone):
+    """Just the time of day, e.g. "5:53 AM EST", or "10:53 UTC" without a zone."""
+    return f"{utc_time:%H:%M} UTC" if zone is None else clock(to_local(utc_time, zone))
 
 
 def pilot_names(conn):
@@ -89,6 +225,25 @@ def needs_flagging(conn, station, pilot):
     has_issues = conn.execute("SELECT 1 FROM issues WHERE station = ? AND pilot = ? LIMIT 1",
                               (station, pilot)).fetchone()
     return checked < reports or has_issues is None
+
+
+def describe_limits(limits):
+    """A pilot's limits as (label, text) pairs for the Settings tab.
+    A blank limit means that check is skipped."""
+    def show(value, unit):
+        return "Not checked" if value is None else f"{value:,.0f} {unit}"
+
+    def miles(value):
+        # Visibility can be a fraction (e.g. 1.5 mi), so don't round it.
+        return "Not checked" if value is None else f"{value:g} mi"
+    return [
+        ("Ceiling", show(limits["ceiling_ft"], "ft")),
+        ("Visibility (day)", miles(limits["vis_day_sm"])),
+        ("Visibility (night)", miles(limits["vis_night_sm"])),
+        ("Wind", show(limits["max_wind_kt"], "kt")),
+        ("Gusts", show(limits["max_gust_kt"], "kt")),
+        ("Crosswind", show(limits["max_crosswind_kt"], "kt")),
+    ]
 
 
 def limits_are_placeholder(conn, pilot):
@@ -118,9 +273,10 @@ def taf_status(taf, now):
     }
 
 
-def forecast_periods(taf, now):
+def forecast_periods(taf, now, zone=None):
     """The TAF as table rows: one per stretch of time where nothing changes,
-    leaving out stretches that have already ended.
+    leaving out stretches that have already ended. Times are local (with UTC)
+    if a zone is given, otherwise UTC.
 
     Category is the worst of the main forecast and any TEMPO/PROB/BECMG
     possibility ("Unknown" if it can't be told). "Might also be" lists those
@@ -136,8 +292,8 @@ def forecast_periods(taf, now):
             continue
         main, *extras = possibilities
         rows.append({
-            "From (UTC)": f"{start:%a %d %H:%M}",
-            "To (UTC)": f"{end:%a %d %H:%M}",
+            "From": format_time(start, zone),
+            "To": format_time(end, zone),
             "Category": worst_category(possibilities) or "Unknown",
             "Main forecast": describe_weather(main),
             "Might also be": "; ".join(f"{e['label']}: {e['category'] or 'unknown'}, {describe_weather(e)}"
@@ -185,8 +341,11 @@ def _date_bounds(start, end):
     return start.isoformat(), (end + timedelta(days=1)).isoformat()
 
 
-def issues_frame(conn, station, pilot, start, end, rules=None, categories=None):
+def issues_frame(conn, station, pilot, start, end, rules=None, categories=None, zone=None):
     """The issues table for the dashboard, newest first.
+
+    With a zone, a "Local time" column comes first (real date-times, so sorting
+    by it works), next to "Time (UTC)".
 
     start, end:  dates (inclusive)
     rules:       rule names to include (e.g. ["gust", "crosswind"]); None means all
@@ -207,6 +366,9 @@ def issues_frame(conn, station, pilot, start, end, rules=None, categories=None):
     df["rule"] = df["rule"].map(RULE_LABELS).fillna(df["rule"])
     df = df.rename(columns={"valid": "Time (UTC)", "category": "Category",
                             "rule": "Issue", "reason": "Reason"})
+    if zone is not None:
+        local = pd.to_datetime(df["Time (UTC)"]).dt.tz_localize("UTC").dt.tz_convert(zone.key)
+        df.insert(0, "Local time", local)
     return df.reset_index(drop=True)
 
 
@@ -247,6 +409,48 @@ def contrast_ratio(color_a, color_b):
     """WCAG contrast ratio between two "#rrggbb" colors (1 to 21)."""
     high, low = sorted([_relative_luminance(color_a), _relative_luminance(color_b)], reverse=True)
     return (high + 0.05) / (low + 0.05)
+
+
+# Streamlit's page background and text colors, for tinting table cells.
+PAGE_COLORS = {
+    "light": {"background": "#ffffff", "text": "#31333f"},
+    "dark": {"background": "#0e1117", "text": "#fafafa"},
+}
+
+# How much of the category color goes into a table cell's background. Strong
+# enough to see, light enough that normal text stays easy to read (worst case
+# 7.4:1). Full-strength colors are only used behind large text (the badge).
+CELL_TINT = 0.35
+
+
+def mix(color, other, amount):
+    """Blend two hex colors: amount 1 is all color, 0 is all other."""
+    a = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(other[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x * amount + y * (1 - amount)):02x}" for x, y in zip(a, b))
+
+
+def category_cell_style(category, theme):
+    """CSS for a table cell holding a flight category: a tint of its color.
+    Unknown categories get no color."""
+    colors = CATEGORY_COLORS[theme]
+    if category not in colors:
+        return ""
+    page = PAGE_COLORS[theme]
+    return f"background-color: {mix(colors[category], page['background'], CELL_TINT)}; color: {page['text']}"
+
+
+def category_badge_html(category, theme):
+    """A large colored badge for the status card, e.g. a green "VFR".
+    Large bold text, so every category color is readable on it (3:1 or better).
+    Unknown categories get a plain outlined badge."""
+    colors = CATEGORY_COLORS[theme]
+    style = ("display: inline-block; padding: 0.1em 0.6em; border-radius: 0.4em; "
+             "font-size: 1.75rem; font-weight: 700; line-height: 1.4;")
+    if category not in colors:
+        return f'<span style="{style} border: 2px solid currentColor;">Unknown</span>'
+    fill = colors[category]
+    return f'<span style="{style} background-color: {fill}; color: {label_text_color(fill)};">{category}</span>'
 
 
 def label_text_color(fill):

@@ -1,0 +1,9 @@
+# Dashboard colors. The accent (buttons, checkboxes, toggles) is a slate blue,
+# so it can't be mistaken for a flight category color (Streamlit's default
+# accent is red, the same as IFR). Contrast checked against each background
+# and against the white checkmark drawn on top of it.
+[theme.light]
+primaryColor = "#4a5d7e"   # 6.7:1 on white
+
+[theme.dark]
+primaryColor = "#6b7fa3"   # 4.7:1 on the dark background, 4.1:1 with white on it

@@ -126,7 +126,7 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 - [x] Pilot-minimums check: my own ceiling, visibility, wind, gust, and crosswind limits, stored as data (not code), so each report is flagged as within or outside them.
 - [x] Flight category for each report: VFR / MVFR / IFR / LIFR.
 - [ ] Day vs. night: student visibility minimum is 3 mi by day but 5 mi at night, so the check needs sunrise/sunset times for ACK.
-- [ ] Local time: the data is in UTC; show Eastern time (with daylight saving) in the dashboard.
+- [x] Local time: the dashboard shows the airport's local time (time zone in `reference/airports.csv`) next to UTC. The History date filter is still in UTC.
 
 **Wind and runways**
 - [x] Airports, runways, and minimums tables, loaded from hand-edited files in `reference/`.
@@ -151,7 +151,7 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 - [x] Streamlit dashboard, clearly labeled as a planning aid, not an official briefing.
 - [ ] More airports (e.g. Martha's Vineyard, MVY) later. Don't build it yet, just don't block it.
 - [x] TAF download: `taf.py` saves aviationweather.gov TAFs in a `tafs` table and reads the forecast for any time (worst case of TEMPO/PROB/BECMG).
-- [x] Show the TAF on the dashboard (Forecast (TAF) tab; flight category only, limits not checked yet).
+- [x] Show the TAF on the dashboard (Forecast (TAF) section under the latest report; flight category only, limits not checked yet).
 - [ ] Forecast accuracy: compare saved TAFs with the METARs that came in afterwards, so I can see how often each kind of forecast (e.g. "IFR in fog", "VFR") actually happened at ACK. Needs a few weeks of saved TAFs first, or older TAFs from an archive.
 - [ ] Flight planner: enter a destination airport and an ETA, and see the expected conditions there at that time, checked against my minimums (and the same for the departure airport at departure time). Needs: more airports (destination data, runways), TAF forecasts from aviationweather.gov (conditions at a future time come from forecasts, not reports), and a way to pick the TAF period that covers the ETA. Still a planning aid, not a briefing.
 

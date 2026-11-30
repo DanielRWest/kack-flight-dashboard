@@ -19,6 +19,7 @@ One row per airport.
 | `station` | IEM station ID, uppercase, no "K" (`ACK`) |
 | `name` | Airport name |
 | `mag_var_deg` | Magnetic variation in degrees. **West is negative** (ACK is about -14.5). True heading = magnetic heading + `mag_var_deg`. |
+| `timezone` | Local time zone name, e.g. `America/New_York` (daylight saving is handled automatically). The dashboard shows times in this zone next to UTC. Blank means UTC only. |
 | `notes` | Anything worth remembering |
 
 ## runways.csv

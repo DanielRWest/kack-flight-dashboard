@@ -98,7 +98,7 @@ def test_blank_limits_skip_those_checks():
 def add_reference(conn, minimums=(("tester", 3000, 5, 5, 15, 20, 8),)):
     """Fill the airports, runways, and minimums tables with test values."""
     create_tables(conn)
-    conn.execute("INSERT INTO airports VALUES ('ACK', 'Test', -14.5, NULL)")
+    conn.execute("INSERT INTO airports VALUES ('ACK', 'Test', -14.5, NULL, 'America/New_York')")
     conn.executemany("INSERT INTO runways VALUES ('ACK', ?, ?, 1)",
                      [("06", 60), ("15", 150), ("24", 240), ("33", 330)])
     conn.executemany("INSERT INTO minimums VALUES (?, ?, ?, ?, ?, ?, ?, NULL)", minimums)

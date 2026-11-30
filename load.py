@@ -53,7 +53,8 @@ CREATE TABLE IF NOT EXISTS airports (
     station      TEXT PRIMARY KEY,  -- IEM station ID, e.g. ACK
     name         TEXT NOT NULL,
     mag_var_deg  REAL NOT NULL,     -- magnetic variation; WEST is negative (ACK is about -14.5)
-    notes        TEXT
+    notes        TEXT,
+    timezone     TEXT               -- local time zone, e.g. America/New_York (daylight saving included)
 )
 """
 
@@ -138,7 +139,7 @@ CREATE TABLE IF NOT EXISTS tafs (
 # which are yes/no flags. Anything else is text.
 REFERENCE_TABLES = {
     "airports": {
-        "columns": ["station", "name", "mag_var_deg", "notes"],
+        "columns": ["station", "name", "mag_var_deg", "notes", "timezone"],
         "numbers": {"mag_var_deg"},
         "flags": set(),
     },
@@ -178,6 +179,15 @@ def create_tables(conn):
     for sql in (CREATE_METARS, CREATE_AIRPORTS, CREATE_RUNWAYS, CREATE_MINIMUMS,
                 CREATE_CONDITIONS, CREATE_ISSUES, CREATE_UPDATE_LOG, CREATE_TAFS):
         conn.execute(sql)
+    # Columns added after the first version: add them to older databases too.
+    add_column_if_missing(conn, "airports", "timezone", "TEXT")
+
+
+def add_column_if_missing(conn, table, column, column_type):
+    """Add a column to an existing table, unless it's already there."""
+    existing = [row[1] for row in conn.execute(f"PRAGMA table_info({table})")]
+    if column not in existing:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {column_type}")
 
 
 def row_to_record(row, columns=COLUMNS, numbers=NUMBER_COLUMNS, flags=frozenset()):

@@ -81,6 +81,16 @@ Make small changes I can review, not big rewrites.
   PROB, or in-progress BECMG); checks use the worst one. Missing sky
   means category None, never VFR. TAFs are kept so forecast accuracy can
   be compared with METARs later.
+- Local time: each airport's time zone (e.g. America/New_York) is in
+  reference/airports.csv, not in code. The dashboard shows local time with
+  UTC beside it (dashboard.format_time); a blank or unknown zone means UTC
+  only. Data and the database stay in UTC.
+- Category colors in the UI: full-strength colors only behind large text
+  (the status badge); table cells use a 35% tint (dashboard.CELL_TINT) so
+  small text stays readable. Tables over app.COLOR_ROW_LIMIT rows aren't
+  colored (styling is slow and runs on every click).
+- The accent color (.streamlit/config.toml) is slate blue, not Streamlit's
+  default red, so controls never look like an IFR warning.
 - Magnetic variation is stored with WEST as negative. True heading =
   magnetic heading + mag_var_deg.
 - Crosswind: METAR wind directions are TRUE, so always convert runway

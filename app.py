@@ -11,17 +11,31 @@ Settings for testing (normally not needed):
 
 import os
 import sqlite3
+from datetime import datetime
 
 import altair as alt
+import pandas as pd
 import streamlit as st
 
 from dashboard import (
     CATEGORY_COLORS,
     CATEGORY_ORDER,
     RULE_LABELS,
+    airport_choices,
+    airport_zone,
+    category_badge_html,
+    category_cell_style,
+    clock,
     category_share_by_month,
+    describe_limits,
+    describe_ceiling,
+    describe_temperature,
+    describe_visibility,
+    describe_weather_codes,
+    describe_wind,
     first_bar_labels,
     forecast_periods,
+    format_time,
     issues_frame,
     label_text_color,
     latest_status,
@@ -30,43 +44,96 @@ from dashboard import (
     pilot_names,
     report_date_range,
     runways_are_approximate,
+    short_time,
     taf_status,
 )
-from flag import flag_reports
+from flag import flag_reports, load_limits
 from load import DB_PATH
-from summarize import DEFAULT_STATION, normalize_station
+from summarize import DEFAULT_STATION
 from taf import latest_taf, update_taf
 from update import MIN_MINUTES_BETWEEN_CHECKS, update_station, utc_now
 
 DB = os.environ.get("KACK_DB", DB_PATH)
 CHART_HEIGHT_PX = 320
+# Coloring a table's cells is slow for big tables (about 1 second for 23,000
+# rows, on every click), so bigger tables are shown without colors.
+COLOR_ROW_LIMIT = 2000
+LOCAL_TIME_COLUMN = st.column_config.DatetimeColumn(format="ddd MMM D, h:mm A")
 OFFLINE = os.environ.get("KACK_OFFLINE") == "1"
 
-# How each verdict is shown: Streamlit box, icon, and a plain-English line.
+# How each verdict is shown: background color (as red, green, blue numbers), icon, and a
+# plain-English line. The colors are see-through, so they work in light and dark mode.
 VERDICTS = {
-    "GO": (st.success, "✅", "within {pilot}'s minimums"),
-    "CAUTION": (st.warning, "⚠️", "no limits exceeded, but read the reasons below"),
-    "NO-GO": (st.error, "⛔", "outside {pilot}'s minimums"),
-    "UNKNOWN": (st.error, "🕒", "the latest report is {age} old, so conditions may have changed"),
+    "GO": ("33, 195, 84", "✅", "within {pilot}'s minimums"),
+    "CAUTION": ("255, 189, 69", "⚠️", "no limits exceeded, but read the reasons below"),
+    "NO-GO": ("255, 43, 43", "⛔", "outside {pilot}'s minimums"),
+    "UNKNOWN": ("255, 43, 43", "🕒", "the latest report is {age} old, so conditions may have changed"),
 }
 
-st.set_page_config(page_title="KACK Flight Conditions", page_icon="✈️", layout="wide")
-st.title("KACK Flight Conditions")
-st.warning("**Planning aid only, not an official weather briefing.** "
-           "Always get an official briefing before you fly.", icon="⚠️")
+# The airport code in the heading turns this color when hovered, to show it's a button.
+HOVER_RED = {"light": "#c62828", "dark": "#ff6b6b"}
+
+st.set_page_config(page_title="Flight Conditions", page_icon="✈️", layout="wide")
+
+# Light or dark, so colors match the page.
+theme = "dark" if st.context.theme.type == "dark" else "light"
+
+# Styles for the heading's airport button and the status bar. Streamlit gives a
+# container with key="x" the CSS class "st-key-x", which is how they're found.
+st.html(f"""<style>
+.st-key-airport_picker button {{ padding: 0 0.25rem; min-height: 0; gap: 0.4rem; }}
+.st-key-airport_picker button p, .st-key-airport_picker button span {{
+    font-size: 2.75rem; font-weight: 700; line-height: 1.2; }}
+.st-key-airport_picker button:hover, .st-key-airport_picker button:hover * {{
+    color: {HOVER_RED[theme]}; }}
+.st-key-status_card {{ border-radius: 0.5rem; padding: 1rem 1.25rem; }}
+.st-key-status_card h3 {{ padding: 0; }}
+/* The last tab (Settings) sits at the far right of the tab bar. */
+.stTabs [data-baseweb="tab-list"] button[role="tab"]:last-of-type {{ margin-left: auto; }}
+</style>""")
 
 conn = sqlite3.connect(DB)
 
-with st.sidebar:
-    station = normalize_station(st.text_input("Station", DEFAULT_STATION))
-    names = pilot_names(conn)
-    if not names:
-        st.error("No minimums found. Add a row to reference/minimums.csv and run: python load.py ACK")
-        st.stop()
-    pilot = st.selectbox("Whose minimums", names)
-    check_now = st.button("Check for new weather now", disabled=OFFLINE,
-                          help=f"Reports (IEM) and the forecast (aviationweather.gov) are normally "
-                               f"checked automatically, at most every {MIN_MINUTES_BETWEEN_CHECKS} minutes.")
+airports = dict(airport_choices(conn))
+if not airports:
+    st.error("No airports found. Add one to reference/airports.csv and run: python load.py ACK")
+    st.stop()
+codes = list(airports)
+if st.session_state.get("station") not in codes:
+    st.session_state["station"] = DEFAULT_STATION if DEFAULT_STATION in codes else codes[0]
+
+# Header: the airport code as pilots know it (ACK, not KACK) is a button; click
+# it to pick another airport from a list that drops down below it.
+with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+    with st.popover(st.session_state["station"], type="tertiary", key="airport_picker",
+                    help="Choose the airport"):
+        st.radio("Airport", codes, key="station", label_visibility="collapsed",
+                 format_func=lambda code: f"{code} · {airports[code]}")
+    st.title("Flight Conditions", anchor=False)
+station = st.session_state["station"]
+st.caption(airports[station])
+zone = airport_zone(conn, station)  # local time zone, or None for UTC only
+
+# Whose minimums to use. It's chosen in the Settings tab (drawn last), so the
+# choice is read from Streamlit's memory here, before it's needed.
+names = pilot_names(conn)
+if not names:
+    st.error("No minimums found. Add a row to reference/minimums.csv and run: python load.py ACK")
+    st.stop()
+if st.session_state.get("pilot") not in names:
+    st.session_state["pilot"] = names[0]
+pilot = st.session_state["pilot"]
+
+# The Refresh button (in the status bar, drawn further down) sets this flag;
+# Streamlit runs its on_click before the page re-runs, so it's ready here.
+check_now = st.session_state.pop("refresh_requested", False)
+
+
+def request_refresh():
+    st.session_state["refresh_requested"] = True
+
+st.warning("**Planning aid only, not an official weather briefing.** "
+           "Always get an official briefing before you fly.", icon="⚠️")
 
 # Fetch new reports and the forecast (at most every 10 minutes, unless the button was pressed).
 now = utc_now()
@@ -91,23 +158,61 @@ if status is None:
     st.error(f"No {station} reports in the database yet. Run: python load.py {station}")
     st.stop()
 
-latest_tab, forecast_tab, history_tab = st.tabs(["Latest report", "Forecast (TAF)", "History"])
+latest_tab, history_tab, settings_tab = st.tabs(["Latest report", "History", "Settings"])
+
+
+def color_categories(table):
+    """The table with its Category column tinted by flight category.
+
+    A styled table shows its own text, so a "Local time" column is formatted
+    here too (sorting still uses the real times).
+    """
+    frame = pd.DataFrame(table)
+    if frame.empty or len(frame) > COLOR_ROW_LIMIT:
+        return frame
+    styled = frame.style.map(lambda c: category_cell_style(c, theme), subset=["Category"])
+    if "Local time" in frame:
+        styled = styled.format({"Local time": lambda t: f"{t:%a %b} {t.day}, {clock(t)}"})
+    return styled
+
 
 # --- Tab 1: status card for the latest report ---
 with latest_tab:
-    box, icon, line = VERDICTS[status["verdict"]]
-    box(f"### {status['verdict']}\n{line.format(pilot=pilot, age=status['age'])}", icon=icon)
+    # Status bar: the verdict on the left, Refresh on the right.
+    rgb, icon, line = VERDICTS[status["verdict"]]
+    st.html(f"<style>.st-key-status_card {{ background-color: rgba({rgb}, 0.15); }}</style>")
+    with st.container(key="status_card", horizontal=True, vertical_alignment="center"):
+        st.markdown(f"### {icon} {status['verdict']}\n{line.format(pilot=pilot, age=status['age'])}",
+                    width="stretch")
+        st.button("Refresh", key="refresh", icon=":material/refresh:", type="tertiary",
+                  on_click=request_refresh, disabled=OFFLINE,
+                  help=f"Check for new reports (IEM) and the forecast (aviationweather.gov) now. "
+                       f"Normally checked automatically, at most every {MIN_MINUTES_BETWEEN_CHECKS} minutes.")
 
     col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Flight category", status["category"] or "Unknown")
-    col2.metric("Report time (UTC)", status["valid"][5:], f"{status['age']} ago",
-                delta_color="off", help=f"Full date: {status['valid']} UTC")
+    col1.markdown(f'<div style="font-size: 0.875rem; margin-bottom: 0.25rem;">Flight category</div>'
+                  f'{category_badge_html(status["category"], theme)}', unsafe_allow_html=True)
+    report_time = datetime.fromisoformat(status["valid"])
+    col2.metric("Report time", short_time(report_time, zone), f"{status['age']} ago",
+                delta_color="off", delta_arrow="off", help=format_time(report_time, zone))
     if status["best_runway"]:
         col3.metric("Best runway", status["best_runway"])
         col4.metric("Crosswind", f"{status['crosswind_kt']:.0f} kt")
     else:
         col3.metric("Best runway", "Any (calm or variable)")
         col4.metric("Crosswind", "—")
+
+    # At a glance: the report's numbers, so the raw METAR doesn't need decoding.
+    col1, col2, col3, col4 = st.columns(4)
+    col1.metric("Wind (true)", describe_wind(status["wind_dir"], status["wind_kt"], status["gust_kt"]))
+    col2.metric("Visibility", describe_visibility(status["visibility_sm"]))
+    col3.metric("Ceiling", describe_ceiling(status["ceiling_ft"]),
+                help="Lowest broken or overcast cloud layer. None means no ceiling.")
+    col4.metric("Temp / dew point", describe_temperature(status["temp_f"], status["dewpoint_f"]),
+                help="When these are close, fog is more likely.")
+    weather = describe_weather_codes(status["weather_codes"])
+    if weather:
+        st.markdown(f"**Weather:** {weather}")
 
     if status["issues"]:
         st.markdown("**Why:**\n" + "\n".join(f"- {reason}" for _, reason in status["issues"]))
@@ -123,20 +228,24 @@ with latest_tab:
                    "Edit reference/runways.csv and run load.py.")
 
 
-# --- Tab 2: the latest TAF forecast ---
-with forecast_tab:
+# --- Tab 1, continued: the latest TAF forecast, below the report ---
+with latest_tab:
+    st.divider()
+    st.subheader("Forecast (TAF)")
     taf = latest_taf(conn, station)
     if taf is None:
         st.info(f"No {station} forecast saved yet. Run: python taf.py {station}")
     else:
         forecast = taf_status(taf, now)
         if forecast["expired"]:
-            st.error(f"This forecast expired at {forecast['valid_to']} UTC, so it doesn't cover now "
+            expired_at = format_time(datetime.fromisoformat(forecast["valid_to"]), zone)
+            st.error(f"This forecast expired {expired_at}, so it doesn't cover now "
                      "or later. Check for a newer one.", icon="🕒")
         else:
-            st.markdown(f"**Issued {forecast['issued']} UTC** ({forecast['age']} ago), "
-                        f"valid until {forecast['valid_to']} UTC.")
-            st.dataframe(forecast_periods(taf, now), hide_index=True, width="stretch",
+            issued = format_time(datetime.fromisoformat(forecast["issued"]), zone)
+            until = format_time(datetime.fromisoformat(forecast["valid_to"]), zone)
+            st.markdown(f"**Issued {issued}** ({forecast['age']} ago), valid until {until}.")
+            st.dataframe(color_categories(forecast_periods(taf, now, zone)), hide_index=True, width="stretch",
                          column_config={"Might also be": st.column_config.TextColumn(width="large")})
             st.caption("Category is the worst of the main forecast and any TEMPO (temporary), "
                        "PROB (chance of), or BECMG (becoming) section. "
@@ -160,7 +269,7 @@ def update_all_issues_box():
     st.session_state["show_all_issues"] = all(st.session_state[k] for k in RULE_KEYS.values())
 
 
-# --- Tab 3: history (filters, chart, issues table) ---
+# --- Tab 2: history (filters, chart, issues table) ---
 with history_tab:
     first_day, last_day = report_date_range(conn, station)
     f1, f2 = st.columns(2)
@@ -187,7 +296,6 @@ with history_tab:
             columns=[c for c in CATEGORY_ORDER if c in set(share["category"])])
         st.dataframe((table * 100).round(1).astype(str) + "%", width="stretch")
     else:
-        theme = "dark" if st.context.theme.type == "dark" else "light"
         colors = CATEGORY_COLORS[theme]
         surface = "#0e1117" if theme == "dark" else "#ffffff"
         bars = alt.Chart(share).mark_bar(stroke=surface, strokeWidth=2).encode(
@@ -221,10 +329,27 @@ with history_tab:
         side.checkbox(label, key=RULE_KEYS[rule], on_change=update_all_issues_box)
     chosen_rules = [rule for rule, key in RULE_KEYS.items() if st.session_state[key]]
 
-    issues = issues_frame(conn, station, pilot, start, end, chosen_rules, chosen_categories)
+    issues = issues_frame(conn, station, pilot, start, end, chosen_rules, chosen_categories, zone)
     main.caption(f"{len(issues):,} issues in {issues['Time (UTC)'].nunique():,} reports, "
                  f"using {pilot}'s minimums")
-    main.dataframe(issues, hide_index=True, width="stretch",
-                   column_config={"Reason": st.column_config.TextColumn(width="large")})
+    main.dataframe(color_categories(issues), hide_index=True, width="stretch",
+                   column_config={"Reason": st.column_config.TextColumn(width="large"),
+                                  "Local time": LOCAL_TIME_COLUMN})
+    if len(issues) > COLOR_ROW_LIMIT:
+        main.caption(f"Category colors are shown for up to {COLOR_ROW_LIMIT:,} issues; "
+                     "narrow the dates to see them.")
+
+
+# --- Tab 3: settings (the pilot's preferences) ---
+with settings_tab:
+    st.selectbox("Whose minimums", names, key="pilot",
+                 help="The pilot limits used for the verdict and the issues.")
+    _, limits = load_limits(conn, pilot)
+    st.markdown(f"**{pilot}'s limits**")
+    st.table({"Limit": [label for label, _ in describe_limits(limits)],
+              "Value": [text for _, text in describe_limits(limits)]})
+    if limits["notes"]:
+        st.caption(f"Notes: {limits['notes']}")
+    st.caption("To change these, edit reference/minimums.csv and run: python load.py ACK")
 
 conn.close()

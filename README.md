@@ -210,28 +210,44 @@ This opens the dashboard in your web browser (at `http://localhost:8501`).
 It runs only on your computer. To stop it, go back to the terminal and press
 **Ctrl + C**.
 
-When it opens, it checks IEM for new reports (at most every 10 minutes),
-re-runs the rules if anything new arrived, and shows the latest report:
+When it opens, it checks IEM for new reports and aviationweather.gov for the
+forecast (at most every 10 minutes), re-runs the rules if anything new
+arrived, and shows the latest report. To check right away, click **Refresh**
+on the right of the status bar.
 
-- a verdict, using the minimums chosen in the sidebar:
+To change airports, click the airport code in the heading (e.g. **ACK**) and
+pick one from the list that drops down.
+
+- a verdict, using the minimums chosen in the **Settings** tab:
   - **GO**: no issues
   - **CAUTION**: no limits exceeded, but something to read (MVFR, fog risk,
     or data missing so a check couldn't be done)
   - **NO-GO**: IFR/LIFR, or a limit exceeded
   - **UNKNOWN**: the latest report is more than 75 minutes old
-- the flight category, report time (UTC) and age, best runway, and crosswind
+- the flight category (as a colored badge), report time and age, best
+  runway, and crosswind
+- at a glance: wind and gusts, visibility, ceiling, temperature / dew point,
+  and the weather in plain words (e.g. "Light rain")
 - the reasons, and the raw METAR
 
-A second tab, **History**, has a date filter, a chart of the share of
+Times are shown in the airport's local time (from `reference/airports.csv`,
+daylight saving included) with UTC next to them. Flight categories are colored the same way
+everywhere: VFR green, MVFR blue, IFR red, LIFR violet.
+
+Below the report, a **Forecast (TAF)** section shows the latest saved TAF
+from aviationweather.gov: one row per forecast period from now on, with the
+flight category (the worst of the main forecast and any TEMPO/PROB/BECMG
+section) and the raw TAF. It warns if the TAF has expired. Your wind and
+crosswind limits aren't checked against the forecast yet.
+
+The **Settings** tab (at the right of the tab bar) is where you choose whose
+minimums to use, and shows those limits. To change the limits, edit
+`reference/minimums.csv` and run `python load.py ACK`.
+
+The **History** tab has a date filter, a chart of the share of
 VFR / MVFR / IFR / LIFR reports in each month (hover a bar for details; the
 **Show as table** switch shows the numbers instead), and a table of every
 issue and its reason, with checkboxes beside it to choose which issues to show.
-
-The **Forecast (TAF)** tab shows the latest saved TAF from aviationweather.gov:
-one row per forecast period from now on, with the flight category (the worst
-of the main forecast and any TEMPO/PROB/BECMG section) and the raw TAF. It
-warns if the TAF has expired. Your wind and crosswind limits aren't checked
-against the forecast yet.
 
 It's a planning aid, not an official weather briefing, and says so at the top.
 
@@ -290,7 +306,7 @@ pytest
 ```
 
 The tests use a tiny made-up CSV, so they work even before you download any
-data. If everything is working, the last line says `131 passed`.
+data. If everything is working, the last line says `156 passed`.
 
 ## Project layout
 

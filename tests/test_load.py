@@ -12,7 +12,7 @@ REAL_REFERENCE_DIR = Path(__file__).parent.parent / "reference"
 
 # Tiny made-up reference files. "kack" is deliberately lowercase ICAO.
 FAKE_REFERENCE = {
-    "airports.csv": "station,name,mag_var_deg,notes\nkack,Test Airport,-14.5,test\n",
+    "airports.csv": "station,name,mag_var_deg,timezone,notes\nkack,Test Airport,-14.5,America/New_York,test\n",
     "runways.csv": ("station,runway,heading_mag,approximate\n"
                     "ACK,06,60,yes\nACK,24,240,yes\nACK,15,150,no\nACK,33,330,no\n"),
     "minimums.csv": ("name,ceiling_ft,vis_day_sm,vis_night_sm,max_wind_kt,"
@@ -78,6 +78,17 @@ def test_create_tables_can_run_twice(conn):
     tables = [r[0] for r in conn.execute(
         "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
     assert tables == ["airports", "conditions", "issues", "metars", "minimums", "runways", "tafs", "update_log"]
+
+
+def test_create_tables_upgrades_an_older_database():
+    # Databases made before the timezone column existed get it added, data kept.
+    old = sqlite3.connect(":memory:")
+    old.execute("CREATE TABLE airports (station TEXT PRIMARY KEY, name TEXT NOT NULL, "
+                "mag_var_deg REAL NOT NULL, notes TEXT)")
+    old.execute("INSERT INTO airports VALUES ('ACK', 'Test', -14.5, NULL)")
+    create_tables(old)
+    create_tables(old)  # and again: no error once it's there
+    assert old.execute("SELECT station, timezone FROM airports").fetchall() == [("ACK", None)]
 
 
 def test_load_csv_skips_duplicate_times_and_keeps_the_first(conn, tmp_path):

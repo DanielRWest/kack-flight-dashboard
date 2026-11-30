@@ -2,6 +2,7 @@
 
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import pytest
@@ -9,12 +10,26 @@ import pytest
 from dashboard import (
     CATEGORY_COLORS,
     CATEGORY_ORDER,
+    PAGE_COLORS,
+    airport_choices,
+    airport_zone,
+    category_badge_html,
+    category_cell_style,
     category_share_by_month,
+    describe_ceiling,
+    describe_temperature,
+    describe_visibility,
+    describe_weather_code,
+    describe_weather_codes,
+    describe_wind,
     contrast_ratio,
+    describe_limits,
     first_bar_labels,
+    format_time,
     forecast_periods,
     issues_frame,
     label_text_color,
+    mix,
     is_missing_data,
     latest_status,
     limits_are_placeholder,
@@ -22,6 +37,7 @@ from dashboard import (
     pilot_names,
     report_date_range,
     runways_are_approximate,
+    short_time,
     taf_status,
     verdict,
 )
@@ -57,7 +73,7 @@ def conn():
     """A database with reference data, two reports, and their results."""
     c = sqlite3.connect(":memory:")
     create_tables(c)
-    c.execute("INSERT INTO airports VALUES ('ACK', 'Test', -14.5, NULL)")
+    c.execute("INSERT INTO airports VALUES ('ACK', 'Test', -14.5, NULL, 'America/New_York')")
     c.execute("INSERT INTO runways VALUES ('ACK', '24', 240, 1)")
     c.execute("INSERT INTO minimums VALUES ('tester', 3000, 5, 5, 15, 20, 8, 'PLACEHOLDER example')")
     c.execute("INSERT INTO minimums VALUES ('real', 2000, 4, 5, 18, 22, 10, 'From my CFI')")
@@ -91,6 +107,10 @@ def test_latest_status_when_late_or_empty(conn):
     assert status["late"] is True and status["verdict"] == "UNKNOWN"
     assert status["age"] == "24 hours"
     assert latest_status(conn, "BOS", "tester", NOW) is None
+
+
+def test_airport_choices(conn):
+    assert airport_choices(conn) == [("ACK", "Test")]
 
 
 def test_pilot_names(conn):
@@ -245,11 +265,11 @@ def test_taf_status_age_and_expiry():
 def test_forecast_periods_lists_each_change_from_now_on():
     rows = forecast_periods(TEST_TAF, datetime(2026, 11, 30, 15, 0))
     # The 12:00-14:00 period has already ended, so it's left out.
-    assert [(r["From (UTC)"], r["To (UTC)"], r["Category"]) for r in rows] == [
-        ("Mon 30 14:00", "Mon 30 20:00", "IFR"),
-        ("Mon 30 20:00", "Tue 01 03:00", "VFR"),
-        ("Tue 01 03:00", "Tue 01 06:00", "IFR"),   # worst case: the TEMPO
-        ("Tue 01 06:00", "Tue 01 12:00", "VFR"),
+    assert [(r["From"], r["To"], r["Category"]) for r in rows] == [
+        ("Mon Nov 30, 14:00 UTC", "Mon Nov 30, 20:00 UTC", "IFR"),
+        ("Mon Nov 30, 20:00 UTC", "Tue Dec 1, 03:00 UTC", "VFR"),
+        ("Tue Dec 1, 03:00 UTC", "Tue Dec 1, 06:00 UTC", "IFR"),   # worst case: the TEMPO
+        ("Tue Dec 1, 06:00 UTC", "Tue Dec 1, 12:00 UTC", "VFR"),
     ]
     assert rows[0]["Main forecast"] == "wind 160 at 20 G38 kt, 1 mi, ceiling 800 ft"
     assert rows[0]["Might also be"] == ""
@@ -259,3 +279,129 @@ def test_forecast_periods_lists_each_change_from_now_on():
 
 def test_forecast_periods_is_empty_once_the_taf_has_expired():
     assert forecast_periods(TEST_TAF, datetime(2026, 12, 1, 12, 0)) == []
+
+
+# --- At-a-glance values ---
+
+def test_describe_wind():
+    assert describe_wind(140, 12, None) == "140° at 12 kt"
+    assert describe_wind(50, 36, 54) == "050° at 36 G54 kt"
+    assert describe_wind(None, 5, None) == "Variable at 5 kt"
+    assert describe_wind(0, 0, None) == "Calm"
+    assert describe_wind(None, None, None) == "Missing"
+
+
+def test_describe_visibility():
+    assert describe_visibility(10) == "10+ mi"
+    assert describe_visibility(9) == "9 mi"
+    assert describe_visibility(2.5) == "2.5 mi"
+    assert describe_visibility(0.25) == "1/4 mi"
+    assert describe_visibility(None) == "Missing"
+
+
+def test_describe_ceiling_and_temperature():
+    assert describe_ceiling(7000) == "7,000 ft"
+    assert describe_ceiling(None) == "None"
+    assert describe_temperature(53, 51) == "53° / 51°F"
+    assert describe_temperature(53, None) == "53° / ?F"
+
+
+def test_describe_weather_codes():
+    assert describe_weather_codes("-RA BR") == "Light rain, mist"
+    assert describe_weather_codes(None) is None and describe_weather_codes(" ") is None
+    assert describe_weather_code("+TSRA") == "heavy thunderstorm with rain"
+    assert describe_weather_code("TS") == "thunderstorm"
+    assert describe_weather_code("VCSH") == "showers nearby"
+    assert describe_weather_code("FZFG") == "freezing fog"
+    assert describe_weather_code("-SHRASN") == "light showers of rain and snow"
+    assert describe_weather_code("XYZ") == "XYZ"  # unknown codes are left as they are
+
+
+def test_latest_status_includes_the_newest_reports_values(conn):
+    conn.execute("UPDATE metars SET drct = 140, sknt = 12, gust = 25, vsby = 9, tmpf = 53, dwpf = 51, "
+                 "wxcodes = '-RA' WHERE valid = '2026-11-29 14:53'")
+    conn.execute("UPDATE conditions SET ceiling_ft = 7000 WHERE valid = '2026-11-29 14:53'")
+    status = latest_status(conn, "ACK", "tester", NOW)
+    assert (status["wind_dir"], status["wind_kt"], status["gust_kt"]) == (140, 12, 25)
+    assert (status["visibility_sm"], status["ceiling_ft"]) == (9, 7000)
+    assert (status["temp_f"], status["dewpoint_f"], status["weather_codes"]) == (53, 51, "-RA")
+
+
+# --- Local time ---
+
+EASTERN = ZoneInfo("America/New_York")
+
+
+def test_format_time_shows_local_and_utc():
+    # Nov 30 is standard time: 5 hours behind UTC.
+    assert format_time(datetime(2026, 11, 30, 10, 53), EASTERN) == "Mon Nov 30, 5:53 AM EST (10:53Z)"
+    # July is daylight saving time: 4 hours behind.
+    assert format_time(datetime(2026, 7, 4, 16, 0), EASTERN) == "Sat Jul 4, 12:00 PM EDT (16:00Z)"
+    # Just after midnight UTC is still the evening before, locally.
+    assert format_time(datetime(2026, 12, 1, 3, 0), EASTERN) == "Mon Nov 30, 10:00 PM EST (03:00Z)"
+    # No zone: UTC only.
+    assert format_time(datetime(2026, 11, 30, 10, 53), None) == "Mon Nov 30, 10:53 UTC"
+
+
+def test_short_time():
+    assert short_time(datetime(2026, 11, 30, 10, 53), EASTERN) == "5:53 AM EST"
+    assert short_time(datetime(2026, 11, 30, 10, 53), None) == "10:53 UTC"
+
+
+def test_airport_zone(conn):
+    assert airport_zone(conn, "ACK") == EASTERN
+    assert airport_zone(conn, "BOS") is None  # no such airport
+    conn.execute("UPDATE airports SET timezone = 'Not/AZone'")
+    assert airport_zone(conn, "ACK") is None  # a typo falls back to UTC instead of crashing
+    conn.execute("UPDATE airports SET timezone = NULL")
+    assert airport_zone(conn, "ACK") is None
+
+
+def test_forecast_periods_in_local_time():
+    rows = forecast_periods(TEST_TAF, datetime(2026, 11, 30, 15, 0), EASTERN)
+    assert rows[0]["From"] == "Mon Nov 30, 9:00 AM EST (14:00Z)"
+
+
+def test_issues_frame_adds_local_time(history):
+    df = issues_frame(history, "ACK", "tester", date(2026, 11, 1), date(2026, 11, 2), zone=EASTERN)
+    assert list(df.columns) == ["Local time", "Time (UTC)", "Category", "Issue", "Reason"]
+    newest = df["Local time"].iloc[0]
+    assert (newest.month, newest.day, newest.hour, newest.minute) == (11, 1, 22, 53)  # 03:53Z Nov 2
+
+
+# --- Category colors ---
+
+def test_mix():
+    assert mix("#ff0000", "#ffffff", 1) == "#ff0000"
+    assert mix("#ff0000", "#ffffff", 0) == "#ffffff"
+    assert mix("#000000", "#ffffff", 0.5) == "#808080"
+
+
+def test_category_cell_tints_keep_text_readable():
+    for theme, colors in CATEGORY_COLORS.items():
+        for category in colors:
+            style = category_cell_style(category, theme)
+            background = style.split("background-color: ")[1][:7]
+            text = PAGE_COLORS[theme]["text"]
+            assert contrast_ratio(background, text) >= 4.5, (theme, category)
+    assert category_cell_style("Unknown", "light") == ""
+
+
+def test_category_badge():
+    badge = category_badge_html("VFR", "light")
+    assert "background-color: #008a17" in badge and ">VFR</span>" in badge
+    assert ">Unknown</span>" in category_badge_html(None, "dark")
+    # Large bold text: every category color is readable with its label color (3:1 or better).
+    for colors in CATEGORY_COLORS.values():
+        for fill in colors.values():
+            assert contrast_ratio(fill, label_text_color(fill)) >= 3
+
+
+def test_describe_limits():
+    limits = {"ceiling_ft": 3000, "vis_day_sm": 5, "vis_night_sm": None, "max_wind_kt": 15,
+              "max_gust_kt": 20, "max_crosswind_kt": 8}
+    assert describe_limits(limits) == [
+        ("Ceiling", "3,000 ft"), ("Visibility (day)", "5 mi"), ("Visibility (night)", "Not checked"),
+        ("Wind", "15 kt"), ("Gusts", "20 kt"), ("Crosswind", "8 kt")]
+    # Fractions of a mile aren't rounded (rounding 1.5 up to 2 would misstate the limit).
+    assert describe_limits({**limits, "vis_day_sm": 1.5})[1] == ("Visibility (day)", "1.5 mi")
