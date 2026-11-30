@@ -1,2 +1,2 @@
-station,name,mag_var_deg,timezone,notes
-ACK,Nantucket Memorial Airport,-14.5,America/New_York,"Variation is about 14 to 15 degrees West; approximate, verify on the sectional chart"
+station,name,mag_var_deg,timezone,lat,lon,notes
+ACK,Nantucket Memorial Airport,-14.5,America/New_York,41.2541,-70.0589,"Variation is about 14 to 15 degrees West; approximate, verify on the sectional chart"

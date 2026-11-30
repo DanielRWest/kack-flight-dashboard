@@ -23,7 +23,7 @@ def make_db(path, report_age_minutes, gust):
     valid = (utc_now() - timedelta(minutes=report_age_minutes)).strftime("%Y-%m-%d %H:%M")
     conn = sqlite3.connect(path)
     create_tables(conn)
-    conn.execute("INSERT INTO airports VALUES ('ACK', 'Test', -14.5, NULL, 'America/New_York')")
+    conn.execute("INSERT INTO airports VALUES ('ACK', 'Test', -14.5, NULL, 'America/New_York', 41.2541, -70.0589)")
     conn.executemany("INSERT INTO runways VALUES ('ACK', ?, ?, 1)", [("06", 60), ("24", 240)])
     conn.execute("INSERT INTO minimums VALUES ('tester', 3000, 5, 5, 15, 20, 8, 'PLACEHOLDER')")
     conn.execute(
@@ -62,7 +62,7 @@ def make_reference(folder):
     real reference/ folder), so tests never change the real minimums.csv."""
     folder.mkdir(exist_ok=True)
     (folder / "airports.csv").write_text(
-        "station,name,mag_var_deg,timezone,notes\nACK,Test,-14.5,America/New_York,\n")
+        "station,name,mag_var_deg,timezone,lat,lon,notes\nACK,Test,-14.5,America/New_York,41.2541,-70.0589,\n")
     (folder / "runways.csv").write_text("station,runway,heading_mag,approximate\nACK,06,60,yes\nACK,24,240,yes\n")
     (folder / "minimums.csv").write_text(
         "name,ceiling_ft,vis_day_sm,vis_night_sm,max_wind_kt,max_gust_kt,max_crosswind_kt,notes\n"
@@ -109,7 +109,7 @@ def test_header_airport_code_is_a_picker(tmp_path, monkeypatch):
 def test_picking_another_airport_switches_the_page(tmp_path, monkeypatch):
     app = run_app(tmp_path, monkeypatch)
     conn = sqlite3.connect(tmp_path / "test.db")
-    conn.execute("INSERT INTO airports VALUES ('MVY', 'Vineyard Test', -14.5, NULL, 'America/New_York')")
+    conn.execute("INSERT INTO airports VALUES ('MVY', 'Vineyard Test', -14.5, NULL, 'America/New_York', 41.2541, -70.0589)")
     conn.commit()
     conn.close()
     app.run()  # the list now has two airports
@@ -173,6 +173,8 @@ def test_latest_tab_shows_the_numbers_at_a_glance(tmp_path, monkeypatch):
     assert values["Ceiling"] == "None"
     assert values["Temp / dew point"] == "50° / 30°F"
     assert values["Report time"].endswith((" AM EST", " PM EST", " AM EDT", " PM EDT"))
+    age = next(m for m in app.metric if m.label == "Report time").delta
+    assert age.endswith((" · daylight", " · night"))  # depends on when the test runs
 
 
 def test_flight_category_is_a_colored_badge(tmp_path, monkeypatch):

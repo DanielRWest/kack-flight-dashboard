@@ -22,7 +22,8 @@ REAL_REFERENCE_DIR = Path(__file__).parent.parent / "reference"
 
 # Tiny made-up reference files. "kack" is deliberately lowercase ICAO.
 FAKE_REFERENCE = {
-    "airports.csv": "station,name,mag_var_deg,timezone,notes\nkack,Test Airport,-14.5,America/New_York,test\n",
+    "airports.csv": ("station,name,mag_var_deg,timezone,lat,lon,notes\n"
+                     "kack,Test Airport,-14.5,America/New_York,41.2541,-70.0589,test\n"),
     "runways.csv": ("station,runway,heading_mag,approximate\n"
                     "ACK,06,60,yes\nACK,24,240,yes\nACK,15,150,no\nACK,33,330,no\n"),
     "minimums.csv": ("name,ceiling_ft,vis_day_sm,vis_night_sm,max_wind_kt,"

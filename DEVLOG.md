@@ -126,7 +126,7 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 - [x] Pilot-minimums check: my own ceiling, visibility, wind, gust, and crosswind limits, stored as data (not code), so each report is flagged as within or outside them.
 - [x] Change pilot limits from the dashboard: edit a student's ceiling, visibility (day/night), wind, gust, and crosswind limits in the Settings tab instead of editing `reference/minimums.csv` by hand. `reference/minimums.csv` stays the master copy, so the Settings tab should save to that file and reload it (not change the database table directly), then re-run the rules. Check that values make sense (e.g. no negative numbers) before saving.
 - [x] Flight category for each report: VFR / MVFR / IFR / LIFR.
-- [ ] Day vs. night: student visibility minimum is 3 mi by day but 5 mi at night, so the check needs sunrise/sunset times for ACK.
+- [x] Day vs. night: the visibility check uses the night limit at night (FAA definition: end of evening civil twilight to start of morning civil twilight), worked out from the sun's position at ACK. Unknown location: the stricter limit.
 - [x] Local time: the dashboard shows the airport's local time (time zone in `reference/airports.csv`) next to UTC. The History date filter is still in UTC.
 
 **Wind and runways**

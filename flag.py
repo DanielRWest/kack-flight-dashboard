@@ -28,8 +28,10 @@ from rules import (
     fog_outlook_rates,
     fog_risk,
     gust_over_limit,
+    is_night,
     lowest_ceiling,
     magnetic_to_true,
+    visibility_minimum,
     wind_over_limit,
 )
 from summarize import DEFAULT_STATION, normalize_station
@@ -47,7 +49,7 @@ def describe_ceiling(ceiling_ft):
     return "no ceiling" if ceiling_ft is None else f"ceiling {ceiling_ft:,.0f} ft"
 
 
-def evaluate_report(report, limits, runways_true, fog_rates):
+def evaluate_report(report, limits, runways_true, fog_rates, location=(None, None)):
     """Run every rule on one report. Doesn't touch the database.
 
     report:       dict of metars columns (station, valid, tmpf, sknt, ...)
@@ -55,6 +57,8 @@ def evaluate_report(report, limits, runways_true, fog_rates):
                   a limit left blank (None) means that check is skipped
     runways_true: list of (runway, true heading) pairs
     fog_rates:    result of rules.fog_outlook_rates() for this station
+    location:     the airport's (lat, lon), to tell day from night; (None, None)
+                  if unknown, in which case the stricter visibility limit is used
 
     Returns (conditions, issues):
         conditions  dict of values for the conditions table
@@ -72,7 +76,11 @@ def evaluate_report(report, limits, runways_true, fog_rates):
         issues.append(("flight_category", "Flight category unknown: visibility missing"))
 
     # Ceiling and visibility minimums (daytime visibility for now).
-    min_ceiling, min_vis = limits["ceiling_ft"], limits["vis_day_sm"]
+    # Day or night (FAA civil twilight) decides which visibility limit applies.
+    night = is_night(*location, datetime.fromisoformat(report["valid"]))
+    min_ceiling = limits["ceiling_ft"]
+    min_vis = visibility_minimum(limits["vis_day_sm"], limits["vis_night_sm"], night)
+    which = {True: "night ", False: "day ", None: ""}[night]
     if min_ceiling is not None and min_vis is not None:
         below = below_minimums(ceiling, vis, min_ceiling, min_vis)
         if below is None:
@@ -82,7 +90,8 @@ def evaluate_report(report, limits, runways_true, fog_rates):
             if ceiling is not None and ceiling < min_ceiling:
                 parts.append(f"ceiling {ceiling:,.0f} ft (my minimum {min_ceiling:,.0f} ft)")
             if vis is not None and vis < min_vis:
-                parts.append(f"visibility {vis:g} mi (my minimum {min_vis:g} mi)")
+                stricter = "" if night is not None else ", the stricter of day and night"
+                parts.append(f"visibility {vis:g} mi (my {which}minimum {min_vis:g} mi{stricter})")
             issues.append(("below_minimums", "Below my minimums: " + " and ".join(parts)))
 
     # Steady wind.
@@ -134,6 +143,7 @@ def evaluate_report(report, limits, runways_true, fog_rates):
         "headwind_kt": best[1] if best else None,
         "crosswind_kt": best[2] if best else None,
         "fog_risk": level,
+        "light": {True: "night", False: "day", None: None}[night],
     }
     return conditions, issues
 
@@ -159,6 +169,12 @@ def load_limits(conn, pilot=None):
     raise ValueError(f"No minimums named '{pilot}'. Choose from: {', '.join(names)}")
 
 
+def load_location(conn, station):
+    """The airport's (lat, lon), or (None, None) if it isn't known."""
+    row = conn.execute("SELECT lat, lon FROM airports WHERE station = ?", (station,)).fetchone()
+    return (None, None) if row is None else row
+
+
 def load_runways_true(conn, station):
     """The station's runway ends as (runway, true heading) pairs."""
     airport = conn.execute("SELECT mag_var_deg FROM airports WHERE station = ?", (station,)).fetchone()
@@ -177,6 +193,7 @@ def flag_reports(conn, station, pilot=None):
     create_tables(conn)
     pilot, limits = load_limits(conn, pilot)
     runways_true = load_runways_true(conn, station)
+    location = load_location(conn, station)
 
     cur = conn.cursor()
     cur.row_factory = sqlite3.Row
@@ -193,11 +210,11 @@ def flag_reports(conn, station, pilot=None):
     by_rule = Counter()
     reports_with_issues = 0
     for report in reports:
-        conditions, issues = evaluate_report(report, limits, runways_true, fog_rates)
+        conditions, issues = evaluate_report(report, limits, runways_true, fog_rates, location)
         conn.execute(
             "INSERT INTO conditions (station, valid, category, ceiling_ft, best_runway, "
-            "headwind_kt, crosswind_kt, fog_risk) VALUES (:station, :valid, :category, "
-            ":ceiling_ft, :best_runway, :headwind_kt, :crosswind_kt, :fog_risk)", conditions)
+            "headwind_kt, crosswind_kt, fog_risk, light) VALUES (:station, :valid, :category, "
+            ":ceiling_ft, :best_runway, :headwind_kt, :crosswind_kt, :fog_risk, :light)", conditions)
         for rule, reason in issues:
             conn.execute("INSERT INTO issues (station, valid, pilot, rule, reason) VALUES (?, ?, ?, ?, ?)",
                          (station, report["valid"], pilot, rule, reason))

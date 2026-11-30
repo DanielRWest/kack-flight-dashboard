@@ -13,7 +13,7 @@ fog_risk is the exception: it answers "high", "moderate", "none", or None.
 """
 
 import math
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 # Cloud cover codes that count as a ceiling: broken, overcast, sky obscured.
 CEILING_COVERS = {"BKN", "OVC", "VV"}
@@ -269,3 +269,73 @@ def describe_age(age):
     if hours < 48:
         return f"{hours} hours"
     return f"{hours // 24} days"
+
+
+# --- Day and night ---
+
+# Night, as the FAA defines it (14 CFR 1.1): from the end of evening civil
+# twilight to the start of morning civil twilight, which is when the sun's
+# center is more than 6 degrees below the horizon.
+CIVIL_TWILIGHT_DEG = -6.0
+
+
+def sun_elevation(lat, lon, when_utc):
+    """The sun's height above the horizon in degrees (negative = below it).
+
+    lat, lon: the place, in degrees (north and east positive, so ACK's
+    longitude is about -70). when_utc: a UTC datetime without a time zone,
+    like the data. Uses NOAA's solar position equations, which are accurate
+    to well under a degree: plenty to tell day from night.
+    """
+    days = (when_utc - datetime(2000, 1, 1, 12)).total_seconds() / 86400
+    t = days / 36525  # Julian centuries since the year 2000
+    mean_long = (280.46646 + t * (36000.76983 + t * 0.0003032)) % 360
+    anomaly = math.radians(357.52911 + t * (35999.05029 - 0.0001537 * t))
+    eccent = 0.016708634 - t * (0.000042037 + 0.0000001267 * t)
+    center = (math.sin(anomaly) * (1.914602 - t * (0.004817 + 0.000014 * t))
+              + math.sin(2 * anomaly) * (0.019993 - 0.000101 * t)
+              + math.sin(3 * anomaly) * 0.000289)
+    omega = math.radians(125.04 - 1934.136 * t)
+    sun_long = math.radians(mean_long + center - 0.00569 - 0.00478 * math.sin(omega))
+    obliquity = math.radians(23 + (26 + (21.448 - t * (46.815 + t * (0.00059 - t * 0.001813)))
+                                   / 60) / 60 + 0.00256 * math.cos(omega))
+    declination = math.asin(math.sin(obliquity) * math.sin(sun_long))
+
+    # Equation of time (minutes): how far sundial time is ahead of clock time.
+    y = math.tan(obliquity / 2) ** 2
+    l0 = math.radians(mean_long)
+    eq_time = 4 * math.degrees(
+        y * math.sin(2 * l0) - 2 * eccent * math.sin(anomaly)
+        + 4 * eccent * y * math.sin(anomaly) * math.cos(2 * l0)
+        - 0.5 * y * y * math.sin(4 * l0) - 1.25 * eccent * eccent * math.sin(2 * anomaly))
+
+    minutes = when_utc.hour * 60 + when_utc.minute + when_utc.second / 60
+    solar_time = (minutes + eq_time + 4 * lon) % 1440
+    hour_angle = math.radians(solar_time / 4 - 180)
+    lat_r = math.radians(lat)
+    cos_zenith = (math.sin(lat_r) * math.sin(declination)
+                  + math.cos(lat_r) * math.cos(declination) * math.cos(hour_angle))
+    return 90 - math.degrees(math.acos(max(-1.0, min(1.0, cos_zenith))))
+
+
+def is_night(lat, lon, when_utc):
+    """True at night (FAA definition, civil twilight), False by day.
+    None if the airport's location is missing or impossible, so it can't tell."""
+    if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    return sun_elevation(lat, lon, when_utc) < CIVIL_TWILIGHT_DEG
+
+
+def visibility_minimum(day_sm, night_sm, night):
+    """Which visibility limit applies, given whether it's night.
+
+    By day: the day limit. At night: the night limit, or the day limit if the
+    night one is blank (so the check isn't silently skipped). If it can't tell
+    day from night (None): the stricter (higher) of the two.
+    """
+    if night is None:
+        limits = [v for v in (day_sm, night_sm) if v is not None]
+        return max(limits) if limits else None
+    if night:
+        return night_sm if night_sm is not None else day_sm
+    return day_sm

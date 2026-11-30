@@ -12,6 +12,7 @@ LIMITS = {"name": "tester", "ceiling_ft": 3000.0, "vis_day_sm": 5.0, "vis_night_
           "max_wind_kt": 15.0, "max_gust_kt": 20.0, "max_crosswind_kt": 8.0, "notes": None}
 RUNWAYS_TRUE = [("06", 45.5), ("15", 135.5), ("24", 225.5), ("33", 315.5)]
 FOG_RATES = {"high": (100, 42), "moderate": (100, 24), "none": (100, 4)}
+ACK_LOCATION = (41.2541, -70.0589)
 
 
 def make_report(**changes):
@@ -43,16 +44,53 @@ def test_clean_vfr_report_has_no_issues():
     assert conditions["fog_risk"] == "none"
 
 
+# A student's limits with a stricter night visibility (like 14 CFR 61.89: 3 mi day, 5 mi night).
+DAY_NIGHT_LIMITS = {**LIMITS, "vis_day_sm": 3.0, "vis_night_sm": 5.0}
+
+
+def visibility_issue(valid, location=ACK_LOCATION, limits=DAY_NIGHT_LIMITS):
+    """(day/night, the below_minimums reason or None) for a 4 mi report at that time."""
+    conditions, issues = evaluate_report(make_report(valid=valid, vsby=4.0), limits,
+                                         RUNWAYS_TRUE, FOG_RATES, location)
+    return conditions["light"], dict(issues).get("below_minimums")
+
+
+def test_night_uses_the_night_visibility_limit():
+    # 4 mi is fine by day (3 mi limit) but below the 5 mi night limit.
+    assert visibility_issue("2026-01-01 17:53") == ("day", None)    # 12:53 PM local
+    assert visibility_issue("2026-01-02 03:53") == (                 # 10:53 PM local
+        "night", "Below my minimums: visibility 4 mi (my night minimum 5 mi)")
+
+
+def test_night_starts_at_the_end_of_civil_twilight():
+    # Nov 30, 2026 at ACK: sunset 21:12 UTC, civil twilight ends 21:42:53 UTC.
+    assert visibility_issue("2026-11-30 21:20")[0] == "day"   # after sunset, still twilight
+    assert visibility_issue("2026-11-30 21:45")[0] == "night"
+
+
+def test_unknown_location_uses_the_stricter_visibility_limit():
+    light, reason = visibility_issue("2026-01-01 17:53", location=(None, None))
+    assert light is None
+    assert reason == ("Below my minimums: visibility 4 mi "
+                      "(my minimum 5 mi, the stricter of day and night)")
+
+
+def test_blank_night_limit_falls_back_to_the_day_limit():
+    limits = {**DAY_NIGHT_LIMITS, "vis_day_sm": 5.0, "vis_night_sm": None}
+    assert visibility_issue("2026-01-02 03:53", limits=limits) == (
+        "night", "Below my minimums: visibility 4 mi (my night minimum 5 mi)")
+
+
 def test_storm_report_flags_everything():
     # Like the real Sep 26 storm (36 kt gusting 54, 3 mi, overcast 600 ft), but with the
     # wind from 270 instead of 050, so it's across the runways and the crosswind rule fires too.
     storm = make_report(drct=270.0, sknt=36.0, gust=54.0, vsby=3.0, skyc1="OVC", skyl1=600.0)
-    conditions, issues = evaluate_report(storm, LIMITS, RUNWAYS_TRUE, FOG_RATES)
+    conditions, issues = evaluate_report(storm, LIMITS, RUNWAYS_TRUE, FOG_RATES, ACK_LOCATION)
     reasons = dict(issues)
     assert rules_in(issues) == ["flight_category", "below_minimums", "wind", "gust", "crosswind"]
     assert reasons["flight_category"] == "IFR: ceiling 600 ft, visibility 3 mi"
     assert reasons["below_minimums"] == ("Below my minimums: ceiling 600 ft (my minimum 3,000 ft) "
-                                         "and visibility 3 mi (my minimum 5 mi)")
+                                         "and visibility 3 mi (my day minimum 5 mi)")
     assert reasons["wind"] == "Wind 36 kt over my 15 kt limit"
     assert reasons["gust"] == "Gusts 54 kt over my 20 kt limit"
     assert reasons["crosswind"] == "Crosswind 37.8 kt on runway 24 (with gusts) over my 8 kt limit"
@@ -98,7 +136,7 @@ def test_blank_limits_skip_those_checks():
 def add_reference(conn, minimums=(("tester", 3000, 5, 5, 15, 20, 8),)):
     """Fill the airports, runways, and minimums tables with test values."""
     create_tables(conn)
-    conn.execute("INSERT INTO airports VALUES ('ACK', 'Test', -14.5, NULL, 'America/New_York')")
+    conn.execute("INSERT INTO airports VALUES ('ACK', 'Test', -14.5, NULL, 'America/New_York', 41.2541, -70.0589)")
     conn.executemany("INSERT INTO runways VALUES ('ACK', ?, ?, 1)",
                      [("06", 60), ("15", 150), ("24", 240), ("33", 330)])
     conn.executemany("INSERT INTO minimums VALUES (?, ?, ?, ?, ?, ?, ?, NULL)", minimums)

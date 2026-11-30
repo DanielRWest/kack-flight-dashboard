@@ -97,6 +97,13 @@ Make small changes I can review, not big rewrites.
   writes the minimums table directly. load.limit_problems() rejects values
   outside sensible ranges (likely typos). App tests set KACK_REFERENCE to a
   temporary copy so they never change the real reference files.
+- Day/night: night is the FAA definition (14 CFR 1.1), sun center more
+  than 6 degrees below the horizon (civil twilight), from
+  rules.sun_elevation() and the airport's lat/lon in airports.csv. The
+  visibility check uses vis_night_sm at night (vis_day_sm if that's
+  blank) and the stricter of the two when day/night can't be told
+  (rules.visibility_minimum). conditions.light stores day/night/NULL.
+  sun_elevation is tested against published civil twilight times.
 - Magnetic variation is stored with WEST as negative. True heading =
   magnetic heading + mag_var_deg.
 - Crosswind: METAR wind directions are TRUE, so always convert runway

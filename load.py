@@ -56,7 +56,9 @@ CREATE TABLE IF NOT EXISTS airports (
     name         TEXT NOT NULL,
     mag_var_deg  REAL NOT NULL,     -- magnetic variation; WEST is negative (ACK is about -14.5)
     notes        TEXT,
-    timezone     TEXT               -- local time zone, e.g. America/New_York (daylight saving included)
+    timezone     TEXT,              -- local time zone, e.g. America/New_York (daylight saving included)
+    lat          REAL,              -- latitude, degrees (north positive), for day/night
+    lon          REAL               -- longitude, degrees (WEST is negative: ACK is about -70.06)
 )
 """
 
@@ -96,6 +98,7 @@ CREATE TABLE IF NOT EXISTS conditions (
     headwind_kt   REAL,            -- on the best runway (negative = tailwind)
     crosswind_kt  REAL,            -- on the best runway, gusts included
     fog_risk      TEXT,            -- high, moderate, none, or NULL
+    light         TEXT,            -- day, night (FAA civil twilight), or NULL if unknown
     PRIMARY KEY (station, valid)
 )
 """
@@ -141,8 +144,8 @@ CREATE TABLE IF NOT EXISTS tafs (
 # which are yes/no flags. Anything else is text.
 REFERENCE_TABLES = {
     "airports": {
-        "columns": ["station", "name", "mag_var_deg", "notes", "timezone"],
-        "numbers": {"mag_var_deg"},
+        "columns": ["station", "name", "mag_var_deg", "notes", "timezone", "lat", "lon"],
+        "numbers": {"mag_var_deg", "lat", "lon"},
         "flags": set(),
     },
     "runways": {
@@ -183,6 +186,9 @@ def create_tables(conn):
         conn.execute(sql)
     # Columns added after the first version: add them to older databases too.
     add_column_if_missing(conn, "airports", "timezone", "TEXT")
+    add_column_if_missing(conn, "airports", "lat", "REAL")
+    add_column_if_missing(conn, "airports", "lon", "REAL")
+    add_column_if_missing(conn, "conditions", "light", "TEXT")
 
 
 def add_column_if_missing(conn, table, column, column_type):

@@ -224,8 +224,8 @@ pick one from the list that drops down.
     or data missing so a check couldn't be done)
   - **NO-GO**: IFR/LIFR, or a limit exceeded
   - **UNKNOWN**: the latest report is more than 75 minutes old
-- the flight category (as a colored badge), report time and age, best
-  runway, and crosswind
+- the flight category (as a colored badge), report time and age (and
+  whether it was daylight or night), best runway, and crosswind
 - at a glance: wind and gusts, visibility, ceiling, temperature / dew point,
   and the weather in plain words (e.g. "Light rain")
 - the reasons, and the raw METAR
@@ -308,7 +308,7 @@ pytest
 ```
 
 The tests use a tiny made-up CSV, so they work even before you download any
-data. If everything is working, the last line says `163 passed`.
+data. If everything is working, the last line says `175 passed`.
 
 ## Project layout
 

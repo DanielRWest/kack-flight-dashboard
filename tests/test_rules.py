@@ -18,9 +18,12 @@ from rules import (
     fog_outlook_rates,
     fog_risk,
     gust_over_limit,
+    is_night,
     lowest_ceiling,
     magnetic_to_true,
     report_is_late,
+    sun_elevation,
+    visibility_minimum,
     wind_components,
     wind_over_limit,
 )
@@ -222,3 +225,37 @@ def test_describe_age():
     assert describe_age(timedelta(hours=3)) == "3 hours"
     assert describe_age(timedelta(hours=47)) == "47 hours"
     assert describe_age(timedelta(days=2, hours=5)) == "2 days"
+
+
+# --- Day and night ---
+# Known answers for ACK (41.2541, -70.0589) from sunrise-sunset.org.
+
+ACK_LAT, ACK_LON = 41.2541, -70.0589
+
+
+@pytest.mark.parametrize("when, expected", [
+    (datetime(2026, 11, 30, 21, 42, 53), -6.0),    # Nov 30 civil twilight ends
+    (datetime(2026, 11, 30, 11, 15, 1), -6.0),     # Nov 30 civil twilight begins
+    (datetime(2026, 6, 22, 0, 50, 35), -6.0),      # Jun 21 civil twilight ends (evening, local)
+    (datetime(2026, 6, 21, 8, 33, 36), -6.0),      # Jun 21 civil twilight begins
+    (datetime(2026, 11, 30, 21, 12, 21), -0.833),  # Nov 30 sunset (standard sunset angle)
+    (datetime(2026, 6, 21, 9, 7, 23), -0.833),     # Jun 21 sunrise
+])
+def test_sun_elevation_matches_published_times(when, expected):
+    assert sun_elevation(ACK_LAT, ACK_LON, when) == pytest.approx(expected, abs=0.1)
+
+
+def test_is_night():
+    assert is_night(ACK_LAT, ACK_LON, datetime(2026, 11, 30, 17, 0)) is False  # noon local
+    assert is_night(ACK_LAT, ACK_LON, datetime(2026, 12, 1, 5, 0)) is True    # midnight local
+    assert is_night(None, ACK_LON, datetime(2026, 11, 30, 17, 0)) is None     # location unknown
+    assert is_night(141.25, ACK_LON, datetime(2026, 11, 30, 17, 0)) is None   # impossible latitude
+
+
+def test_visibility_minimum():
+    assert visibility_minimum(3, 5, night=False) == 3
+    assert visibility_minimum(3, 5, night=True) == 5
+    assert visibility_minimum(3, 5, night=None) == 5        # can't tell: the stricter one
+    assert visibility_minimum(3, None, night=True) == 3     # blank night limit: use the day one
+    assert visibility_minimum(None, 5, night=False) is None  # blank day limit: check skipped
+    assert visibility_minimum(None, None, night=None) is None

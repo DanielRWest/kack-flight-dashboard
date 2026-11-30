@@ -73,14 +73,14 @@ def conn():
     """A database with reference data, two reports, and their results."""
     c = sqlite3.connect(":memory:")
     create_tables(c)
-    c.execute("INSERT INTO airports VALUES ('ACK', 'Test', -14.5, NULL, 'America/New_York')")
+    c.execute("INSERT INTO airports VALUES ('ACK', 'Test', -14.5, NULL, 'America/New_York', 41.2541, -70.0589)")
     c.execute("INSERT INTO runways VALUES ('ACK', '24', 240, 1)")
     c.execute("INSERT INTO minimums VALUES ('tester', 3000, 5, 5, 15, 20, 8, 'PLACEHOLDER example')")
     c.execute("INSERT INTO minimums VALUES ('real', 2000, 4, 5, 18, 22, 10, 'From my CFI')")
     c.execute("INSERT INTO metars (station, valid, metar) VALUES ('ACK', '2026-11-29 13:53', 'KACK old')")
     c.execute("INSERT INTO metars (station, valid, metar) VALUES ('ACK', '2026-11-29 14:53', 'KACK newest')")
-    c.execute("INSERT INTO conditions VALUES ('ACK', '2026-11-29 14:53', 'VFR', NULL, '24', 19.0, 6.0, 'none')")
-    c.execute("INSERT INTO conditions VALUES ('ACK', '2026-11-29 13:53', 'VFR', NULL, '24', 10.0, 3.0, 'none')")
+    c.execute("INSERT INTO conditions VALUES ('ACK', '2026-11-29 14:53', 'VFR', NULL, '24', 19.0, 6.0, 'none', 'day')")
+    c.execute("INSERT INTO conditions VALUES ('ACK', '2026-11-29 13:53', 'VFR', NULL, '24', 10.0, 3.0, 'none', 'day')")
     c.execute("INSERT INTO issues VALUES ('ACK', '2026-11-29 14:53', 'tester', 'gust', 'Gusts 25 kt over my 20 kt limit')")
     return c
 
@@ -325,6 +325,7 @@ def test_latest_status_includes_the_newest_reports_values(conn):
     assert (status["wind_dir"], status["wind_kt"], status["gust_kt"]) == (140, 12, 25)
     assert (status["visibility_sm"], status["ceiling_ft"]) == (9, 7000)
     assert (status["temp_f"], status["dewpoint_f"], status["weather_codes"]) == (53, 51, "-RA")
+    assert status["light"] == "day"
 
 
 # --- Local time ---

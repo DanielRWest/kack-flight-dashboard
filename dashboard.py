@@ -53,11 +53,11 @@ def latest_status(conn, station, pilot, now):
     Returns a dict with: valid, age, late, verdict, category, best_runway,
     headwind_kt, crosswind_kt, metar, issues (list of (rule, reason)), and the
     report's values: wind_dir, wind_kt, gust_kt, visibility_sm, ceiling_ft,
-    temp_f, dewpoint_f, weather_codes.
+    temp_f, dewpoint_f, weather_codes, and light ("day", "night", or None).
     """
     row = conn.execute(
         "SELECT m.valid, m.metar, c.category, c.best_runway, c.headwind_kt, c.crosswind_kt, "
-        "m.drct, m.sknt, m.gust, m.vsby, c.ceiling_ft, m.tmpf, m.dwpf, m.wxcodes "
+        "m.drct, m.sknt, m.gust, m.vsby, c.ceiling_ft, m.tmpf, m.dwpf, m.wxcodes, c.light "
         "FROM metars m LEFT JOIN conditions c USING (station, valid) "
         "WHERE m.station = ? ORDER BY m.valid DESC LIMIT 1", (station,)).fetchone()
     if row is None:
@@ -80,7 +80,7 @@ def latest_status(conn, station, pilot, now):
         "metar": metar,
         "issues": issues,
         **dict(zip(["wind_dir", "wind_kt", "gust_kt", "visibility_sm", "ceiling_ft",
-                    "temp_f", "dewpoint_f", "weather_codes"], row[6:])),
+                    "temp_f", "dewpoint_f", "weather_codes", "light"], row[6:])),
     }
 
 

@@ -118,7 +118,7 @@ def test_main_prints_the_age_and_reruns_the_rules(tmp_path, capsys, monkeypatch)
     db = tmp_path / "test.db"
     conn = sqlite3.connect(db)
     create_tables(conn)
-    conn.execute("INSERT INTO airports VALUES ('ACK', 'Test', -14.5, NULL, 'America/New_York')")
+    conn.execute("INSERT INTO airports VALUES ('ACK', 'Test', -14.5, NULL, 'America/New_York', 41.2541, -70.0589)")
     conn.execute("INSERT INTO runways VALUES ('ACK', '24', 240, 1)")
     conn.execute("INSERT INTO minimums VALUES ('tester', 3000, 5, 5, 15, 20, 8, NULL)")
     conn.commit()

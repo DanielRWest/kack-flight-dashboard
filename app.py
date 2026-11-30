@@ -196,8 +196,12 @@ with latest_tab:
     col1.markdown(f'<div style="font-size: 0.875rem; margin-bottom: 0.25rem;">Flight category</div>'
                   f'{category_badge_html(status["category"], theme)}', unsafe_allow_html=True)
     report_time = datetime.fromisoformat(status["valid"])
-    col2.metric("Report time", short_time(report_time, zone), f"{status['age']} ago",
-                delta_color="off", delta_arrow="off", help=format_time(report_time, zone))
+    light = {"day": " · daylight", "night": " · night"}.get(status["light"], "")
+    col2.metric("Report time", short_time(report_time, zone), f"{status['age']} ago{light}",
+                delta_color="off", delta_arrow="off",
+                help=f"{format_time(report_time, zone)}. Night is from the end of evening civil "
+                     "twilight to the start of morning civil twilight (FAA definition); it "
+                     "decides whether the day or night visibility limit applies.")
     if status["best_runway"]:
         col3.metric("Best runway", status["best_runway"])
         col4.metric("Crosswind", f"{status['crosswind_kt']:.0f} kt")
@@ -364,8 +368,9 @@ with settings_tab:
                                           min_value=0.0, step=0.5, format="%g", placeholder="Not checked"),
             "vis_night_sm": c3.number_input("Lowest visibility, night (mi)", value=limits["vis_night_sm"],
                                             min_value=0.0, step=0.5, format="%g", placeholder="Not checked",
-                                            help="Not used yet: the dashboard can't tell day from night, "
-                                                 "so it uses the day visibility for now."),
+                                            help="Used at night: from the end of evening civil twilight "
+                                                 "to the start of morning civil twilight (FAA definition). "
+                                                 "Blank means the day limit is used at night too."),
             "max_wind_kt": c1.number_input("Highest wind (kt)", value=limits["max_wind_kt"],
                                            min_value=0.0, step=1.0, format="%g", placeholder="Not checked"),
             "max_gust_kt": c2.number_input("Highest gust (kt)", value=limits["max_gust_kt"],
