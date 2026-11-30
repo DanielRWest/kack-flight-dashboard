@@ -118,6 +118,22 @@ CREATE TABLE IF NOT EXISTS update_log (
 )
 """
 
+# TAF forecasts from aviationweather.gov (filled in by taf.py). One row per TAF;
+# an amended TAF has a new issue time, so it gets its own row. Kept so forecasts
+# can later be compared with what actually happened (the metars table).
+CREATE_TAFS = """
+CREATE TABLE IF NOT EXISTS tafs (
+    station     TEXT NOT NULL,   -- IEM station ID, e.g. ACK
+    issued      TEXT NOT NULL,   -- when the forecast was issued, UTC
+    valid_from  TEXT NOT NULL,   -- forecast period start, UTC
+    valid_to    TEXT NOT NULL,   -- forecast period end, UTC
+    raw_taf     TEXT NOT NULL,   -- the full TAF text
+    blocks      TEXT NOT NULL,   -- aviationweather.gov's decoded time blocks, as JSON text
+    checked_at  TEXT NOT NULL,   -- last time taf.py downloaded it, UTC
+    PRIMARY KEY (station, issued)
+)
+"""
+
 # For each reference table: its columns (in order), which are numbers, and
 # which are yes/no flags. Anything else is text.
 REFERENCE_TABLES = {
@@ -160,7 +176,7 @@ def to_flag(text):
 def create_tables(conn):
     """Create the database tables if they don't exist yet."""
     for sql in (CREATE_METARS, CREATE_AIRPORTS, CREATE_RUNWAYS, CREATE_MINIMUMS,
-                CREATE_CONDITIONS, CREATE_ISSUES, CREATE_UPDATE_LOG):
+                CREATE_CONDITIONS, CREATE_ISSUES, CREATE_UPDATE_LOG, CREATE_TAFS):
         conn.execute(sql)
 
 

@@ -6,7 +6,7 @@ It opens in your web browser. It runs only on your computer.
 
 Settings for testing (normally not needed):
     KACK_DB=path/to/test.db   use a different database
-    KACK_OFFLINE=1            never contact IEM (the tests use this)
+    KACK_OFFLINE=1            never contact IEM or aviationweather.gov (the tests use this)
 """
 
 import os
@@ -21,6 +21,7 @@ from dashboard import (
     RULE_LABELS,
     category_share_by_month,
     first_bar_labels,
+    forecast_periods,
     issues_frame,
     label_text_color,
     latest_status,
@@ -29,10 +30,12 @@ from dashboard import (
     pilot_names,
     report_date_range,
     runways_are_approximate,
+    taf_status,
 )
 from flag import flag_reports
 from load import DB_PATH
 from summarize import DEFAULT_STATION, normalize_station
+from taf import latest_taf, update_taf
 from update import MIN_MINUTES_BETWEEN_CHECKS, update_station, utc_now
 
 DB = os.environ.get("KACK_DB", DB_PATH)
@@ -61,11 +64,11 @@ with st.sidebar:
         st.error("No minimums found. Add a row to reference/minimums.csv and run: python load.py ACK")
         st.stop()
     pilot = st.selectbox("Whose minimums", names)
-    check_now = st.button("Check IEM now", disabled=OFFLINE,
-                          help=f"Normally checked automatically, at most every "
-                               f"{MIN_MINUTES_BETWEEN_CHECKS} minutes.")
+    check_now = st.button("Check for new weather now", disabled=OFFLINE,
+                          help=f"Reports (IEM) and the forecast (aviationweather.gov) are normally "
+                               f"checked automatically, at most every {MIN_MINUTES_BETWEEN_CHECKS} minutes.")
 
-# Fetch new reports (at most every 10 minutes, unless the button was pressed).
+# Fetch new reports and the forecast (at most every 10 minutes, unless the button was pressed).
 now = utc_now()
 added = 0
 if not OFFLINE:
@@ -74,6 +77,10 @@ if not OFFLINE:
     added = result["added"]
     if result["status"] == "failed":
         st.info(f"Couldn't update from IEM ({result['error']}). Showing the data already saved.")
+    with st.spinner("Checking aviationweather.gov for the forecast..."):
+        taf_result = update_taf(conn, station, now, force=check_now)
+    if taf_result["status"] == "failed":
+        st.info(f"Couldn't download the forecast ({taf_result['error']}). Showing the forecast already saved.")
 
 if added or needs_flagging(conn, station, pilot):
     with st.spinner("Running the rules..."):
@@ -84,7 +91,7 @@ if status is None:
     st.error(f"No {station} reports in the database yet. Run: python load.py {station}")
     st.stop()
 
-latest_tab, history_tab = st.tabs(["Latest report", "History"])
+latest_tab, forecast_tab, history_tab = st.tabs(["Latest report", "Forecast (TAF)", "History"])
 
 # --- Tab 1: status card for the latest report ---
 with latest_tab:
@@ -116,6 +123,28 @@ with latest_tab:
                    "Edit reference/runways.csv and run load.py.")
 
 
+# --- Tab 2: the latest TAF forecast ---
+with forecast_tab:
+    taf = latest_taf(conn, station)
+    if taf is None:
+        st.info(f"No {station} forecast saved yet. Run: python taf.py {station}")
+    else:
+        forecast = taf_status(taf, now)
+        if forecast["expired"]:
+            st.error(f"This forecast expired at {forecast['valid_to']} UTC, so it doesn't cover now "
+                     "or later. Check for a newer one.", icon="🕒")
+        else:
+            st.markdown(f"**Issued {forecast['issued']} UTC** ({forecast['age']} ago), "
+                        f"valid until {forecast['valid_to']} UTC.")
+            st.dataframe(forecast_periods(taf, now), hide_index=True, width="stretch",
+                         column_config={"Might also be": st.column_config.TextColumn(width="large")})
+            st.caption("Category is the worst of the main forecast and any TEMPO (temporary), "
+                       "PROB (chance of), or BECMG (becoming) section. "
+                       f"It's the flight category only: {pilot}'s wind, gust, and crosswind limits "
+                       "aren't checked against the forecast yet.")
+        st.code(taf["raw_taf"], language=None)
+
+
 # Issue checkboxes: "All issues" ticks/unticks every box, and follows them.
 RULE_KEYS = {rule: f"show_{rule}" for rule in RULE_LABELS}
 for key in [*RULE_KEYS.values(), "show_all_issues"]:
@@ -131,7 +160,7 @@ def update_all_issues_box():
     st.session_state["show_all_issues"] = all(st.session_state[k] for k in RULE_KEYS.values())
 
 
-# --- Tab 2: history (filters, chart, issues table) ---
+# --- Tab 3: history (filters, chart, issues table) ---
 with history_tab:
     first_day, last_day = report_date_range(conn, station)
     f1, f2 = st.columns(2)

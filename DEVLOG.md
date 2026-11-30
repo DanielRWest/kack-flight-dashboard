@@ -150,6 +150,9 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 - [x] SQLite database, with a station column on every weather table.
 - [x] Streamlit dashboard, clearly labeled as a planning aid, not an official briefing.
 - [ ] More airports (e.g. Martha's Vineyard, MVY) later. Don't build it yet, just don't block it.
+- [x] TAF download: `taf.py` saves aviationweather.gov TAFs in a `tafs` table and reads the forecast for any time (worst case of TEMPO/PROB/BECMG).
+- [x] Show the TAF on the dashboard (Forecast (TAF) tab; flight category only, limits not checked yet).
+- [ ] Forecast accuracy: compare saved TAFs with the METARs that came in afterwards, so I can see how often each kind of forecast (e.g. "IFR in fog", "VFR") actually happened at ACK. Needs a few weeks of saved TAFs first, or older TAFs from an archive.
 - [ ] Flight planner: enter a destination airport and an ETA, and see the expected conditions there at that time, checked against my minimums (and the same for the departure airport at departure time). Needs: more airports (destination data, runways), TAF forecasts from aviationweather.gov (conditions at a future time come from forecasts, not reports), and a way to pick the TAF period that covers the ETA. Still a planning aid, not a briefing.
 
 ---

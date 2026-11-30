@@ -6,6 +6,7 @@ from summarize import (
     ceiling_ft,
     data_path,
     format_summary,
+    icao_id,
     is_ifr,
     load_reports,
     main,
@@ -130,6 +131,13 @@ def test_normalize_station_accepts_iem_and_icao_codes():
     assert normalize_station("KTN") == "KTN"
     # IDs with numbers in them are left alone apart from uppercasing.
     assert normalize_station("1b9") == "1B9"
+
+
+def test_icao_id_adds_the_k_prefix():
+    # aviationweather.gov wants the 4-letter ICAO code, whatever the user typed.
+    assert icao_id("ACK") == "KACK"
+    assert icao_id("kack") == "KACK"
+    assert icao_id(" KACK ") == "KACK"
 
 
 def test_data_path_uses_uppercase_station_id():

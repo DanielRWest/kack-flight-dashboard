@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 import pandas as pd
 
 from rules import describe_age, report_is_late
+from taf import change_times, describe_weather, forecast_at, worst_category
 
 # Issues that mean "outside the limits": any of these makes the verdict NO-GO.
 NO_GO_RULES = {"below_minimums", "wind", "gust", "crosswind"}
@@ -101,6 +102,48 @@ def runways_are_approximate(conn, station):
     row = conn.execute("SELECT 1 FROM runways WHERE station = ? AND approximate = 1 LIMIT 1",
                        (station,)).fetchone()
     return row is not None
+
+
+# --- Forecast section: the latest TAF ---
+
+
+def taf_status(taf, now):
+    """How old the TAF is and whether it has expired (no longer covers now)."""
+    issued = datetime.fromisoformat(taf["issued"])
+    return {
+        "issued": taf["issued"],
+        "age": describe_age(now - issued),
+        "valid_to": taf["valid_to"],
+        "expired": now >= datetime.fromisoformat(taf["valid_to"]),
+    }
+
+
+def forecast_periods(taf, now):
+    """The TAF as table rows: one per stretch of time where nothing changes,
+    leaving out stretches that have already ended.
+
+    Category is the worst of the main forecast and any TEMPO/PROB/BECMG
+    possibility ("Unknown" if it can't be told). "Might also be" lists those
+    possibilities.
+    """
+    times = change_times(taf["blocks"])
+    rows = []
+    for start, end in zip(times, times[1:]):
+        if end <= now:
+            continue
+        possibilities = forecast_at(taf["blocks"], start)
+        if not possibilities:
+            continue
+        main, *extras = possibilities
+        rows.append({
+            "From (UTC)": f"{start:%a %d %H:%M}",
+            "To (UTC)": f"{end:%a %d %H:%M}",
+            "Category": worst_category(possibilities) or "Unknown",
+            "Main forecast": describe_weather(main),
+            "Might also be": "; ".join(f"{e['label']}: {e['category'] or 'unknown'}, {describe_weather(e)}"
+                                       for e in extras),
+        })
+    return rows
 
 
 # --- History section: issues table and flight category chart ---

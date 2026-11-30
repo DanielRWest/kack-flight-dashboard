@@ -4,8 +4,9 @@ Uses Streamlit's built-in tester with a tiny test database, and KACK_OFFLINE=1
 so the page never contacts IEM.
 """
 
+import json
 import sqlite3
-from datetime import timedelta
+from datetime import timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -32,9 +33,35 @@ def make_db(path, report_age_minutes, gust):
     conn.close()
 
 
-def run_app(tmp_path, monkeypatch, report_age_minutes=10, gust=None):
+def save_test_taf(path, hours_from_now):
+    """Save a TAF covering now + hours_from_now[0] to now + hours_from_now[1]:
+    IFR for its first 2 hours, then VFR."""
+    start = utc_now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=hours_from_now[0])
+    end = utc_now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=hours_from_now[1])
+
+    def epoch(when):
+        return int(when.replace(tzinfo=timezone.utc).timestamp())
+
+    def block(begin, finish, change, visib, cover, base):
+        return {"timeFrom": epoch(begin), "timeTo": epoch(finish), "timeBec": None, "fcstChange": change,
+                "probability": None, "wdir": 160, "wspd": 20, "wgst": 38, "visib": visib, "vertVis": None,
+                "wxString": None, "clouds": [{"cover": cover, "base": base, "type": None}]}
+
+    middle = start + timedelta(hours=2)
+    blocks = [block(start, middle, None, 1, "OVC", 800), block(middle, end, "FM", "6+", "FEW", 9000)]
+    conn = sqlite3.connect(path)
+    conn.execute("INSERT INTO tafs VALUES ('ACK', ?, ?, ?, 'TAF KACK TEST FORECAST', ?, ?)",
+                 [start.strftime("%Y-%m-%d %H:%M"), start.strftime("%Y-%m-%d %H:%M"),
+                  end.strftime("%Y-%m-%d %H:%M"), json.dumps(blocks), start.strftime("%Y-%m-%d %H:%M")])
+    conn.commit()
+    conn.close()
+
+
+def run_app(tmp_path, monkeypatch, report_age_minutes=10, gust=None, taf_hours=None):
     db = tmp_path / "test.db"
     make_db(db, report_age_minutes, gust)
+    if taf_hours:
+        save_test_taf(db, taf_hours)
     monkeypatch.setenv("KACK_DB", str(db))
     monkeypatch.setenv("KACK_OFFLINE", "1")
     app = AppTest.from_file(APP, default_timeout=30)
@@ -73,9 +100,30 @@ def test_page_shows_unknown_when_report_is_late(tmp_path, monkeypatch):
     assert "3 hours old" in app.error[0].value
 
 
-def test_page_has_two_tabs(tmp_path, monkeypatch):
+def test_page_has_three_tabs(tmp_path, monkeypatch):
     app = run_app(tmp_path, monkeypatch)
-    assert [t.label for t in app.tabs] == ["Latest report", "History"]
+    assert [t.label for t in app.tabs] == ["Latest report", "Forecast (TAF)", "History"]
+
+
+def test_forecast_tab_shows_the_saved_taf(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch, taf_hours=(-1, 23))
+    table = app.dataframe[0].value
+    assert list(table["Category"]) == ["IFR", "VFR"]
+    assert table["Main forecast"][1] == "wind 160 at 20 G38 kt, more than 6 mi, no ceiling"
+    text = all_text(app)
+    assert "TAF KACK TEST FORECAST" in text
+    assert "aren't checked against the forecast yet" in text
+
+
+def test_forecast_tab_without_a_taf_says_how_to_get_one(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch)
+    assert any("Run: python taf.py ACK" in i.value for i in app.info)
+
+
+def test_forecast_tab_warns_when_the_taf_has_expired(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch, taf_hours=(-30, -6))
+    assert any("This forecast expired" in e.value for e in app.error)
+    assert "TAF KACK TEST FORECAST" in all_text(app)  # raw text still shown
 
 
 def test_history_tab_has_filters_chart_and_issue_checkboxes(tmp_path, monkeypatch):

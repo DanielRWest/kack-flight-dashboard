@@ -1,7 +1,7 @@
 """Tests for dashboard.py, using a tiny in-memory database."""
 
 import sqlite3
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
 import pytest
@@ -12,6 +12,7 @@ from dashboard import (
     category_share_by_month,
     contrast_ratio,
     first_bar_labels,
+    forecast_periods,
     issues_frame,
     label_text_color,
     is_missing_data,
@@ -21,6 +22,7 @@ from dashboard import (
     pilot_names,
     report_date_range,
     runways_are_approximate,
+    taf_status,
     verdict,
 )
 from load import create_tables
@@ -206,3 +208,54 @@ def test_first_bar_labels_come_back_when_the_oldest_bar_changes():
     later = share[share["month"] == "2026-02"]  # e.g. the date filter now starts in February
     assert list(first_bar_labels(later, 320)["category"]) == CATEGORY_ORDER  # 25% each: all fit
     assert first_bar_labels(share.iloc[0:0], 320).empty
+
+
+# --- Forecast (TAF) section ---
+
+def taf_time(day, hour):
+    """Nov 30, 2026 (day 30) or Dec 1 (day 31) at an hour UTC, as seconds since 1970."""
+    return int((datetime(2026, 11, 30, tzinfo=timezone.utc) + timedelta(days=day - 30, hours=hour)).timestamp())
+
+
+def taf_block(start, end, change=None, visib="6+", clouds=(("FEW", 9000),), wdir=290, wspd=20, wgst=34):
+    return {"timeFrom": taf_time(*start), "timeTo": taf_time(*end), "timeBec": None, "fcstChange": change,
+            "probability": None, "wdir": wdir, "wspd": wspd, "wgst": wgst, "visib": visib, "vertVis": None,
+            "wxString": None, "clouds": [{"cover": c, "base": b, "type": None} for c, b in clouds]}
+
+
+# Shaped like the real KACK TAF from Nov 30, 2026, plus a made-up TEMPO.
+TEST_TAF = {
+    "issued": "2026-11-30 11:34", "valid_from": "2026-11-30 12:00", "valid_to": "2026-12-01 12:00",
+    "raw_taf": "TAF KACK 301134Z 3012/0112 ...",
+    "blocks": [
+        taf_block((30, 12), (30, 14), visib=4, clouds=[("OVC", 2500)], wdir=150, wspd=17, wgst=31),
+        taf_block((30, 14), (30, 20), "FM", visib=1, clouds=[("OVC", 800)], wdir=160, wspd=20, wgst=38),
+        taf_block((30, 20), (31, 12), "FM"),
+        taf_block((31, 3), (31, 6), "TEMPO", visib=2, clouds=(), wspd=None, wdir=None, wgst=None),
+    ],
+}
+
+
+def test_taf_status_age_and_expiry():
+    status = taf_status(TEST_TAF, datetime(2026, 11, 30, 13, 34))
+    assert status["age"] == "2 hours" and not status["expired"]
+    assert taf_status(TEST_TAF, datetime(2026, 12, 1, 12, 0))["expired"]
+
+
+def test_forecast_periods_lists_each_change_from_now_on():
+    rows = forecast_periods(TEST_TAF, datetime(2026, 11, 30, 15, 0))
+    # The 12:00-14:00 period has already ended, so it's left out.
+    assert [(r["From (UTC)"], r["To (UTC)"], r["Category"]) for r in rows] == [
+        ("Mon 30 14:00", "Mon 30 20:00", "IFR"),
+        ("Mon 30 20:00", "Tue 01 03:00", "VFR"),
+        ("Tue 01 03:00", "Tue 01 06:00", "IFR"),   # worst case: the TEMPO
+        ("Tue 01 06:00", "Tue 01 12:00", "VFR"),
+    ]
+    assert rows[0]["Main forecast"] == "wind 160 at 20 G38 kt, 1 mi, ceiling 800 ft"
+    assert rows[0]["Might also be"] == ""
+    assert rows[2]["Main forecast"] == "wind 290 at 20 G34 kt, more than 6 mi, no ceiling"
+    assert rows[2]["Might also be"] == "TEMPO: IFR, wind 290 at 20 G34 kt, 2 mi, no ceiling"
+
+
+def test_forecast_periods_is_empty_once_the_taf_has_expired():
+    assert forecast_periods(TEST_TAF, datetime(2026, 12, 1, 12, 0)) == []

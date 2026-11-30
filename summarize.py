@@ -78,6 +78,15 @@ def normalize_station(station):
     return station
 
 
+def icao_id(station):
+    """The 4-letter ICAO code that aviationweather.gov uses, e.g. "ACK" -> "KACK".
+
+    Adds "K", which is right for airports in the lower 48 states (Alaska and
+    Hawaii use other prefixes). Fine while every airport here is in New England.
+    """
+    return "K" + normalize_station(station)
+
+
 def data_path(station):
     """The CSV file for a station, e.g. "ACK" or "KACK" -> "data/ACK_metar.csv"."""
     return f"data/{normalize_station(station)}_metar.csv"

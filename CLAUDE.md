@@ -18,6 +18,8 @@ Make small changes I can review, not big rewrites.
 - Load the CSV into the database (data/weather.db): python load.py ACK
 - Fetch new reports from IEM, add them, re-run the rules: python update.py ACK
   (--force skips the 10-minute wait; IEM may answer "too many requests")
+- Download and save the TAF forecast, then print it: python taf.py ACK
+  (--force skips the 10-minute wait)
 - Run the rules and save conditions + issues: python flag.py ACK
   (add a minimums name if there's more than one set, e.g. example_student)
 - Print a weather summary: python summarize.py ACK
@@ -72,6 +74,13 @@ Make small changes I can review, not big rewrites.
   Category names are drawn inside the oldest bar, only in sections tall
   enough to fit (dashboard.first_bar_labels), in white or near-black,
   whichever contrasts more (dashboard.label_text_color).
+- TAFs (taf.py) come from aviationweather.gov and are saved in the tafs
+  table, one row per TAF (raw text + decoded blocks as JSON), never in
+  metars: forecasts must never be treated as observations. forecast_at()
+  returns every possibility for a time (main forecast plus each TEMPO,
+  PROB, or in-progress BECMG); checks use the worst one. Missing sky
+  means category None, never VFR. TAFs are kept so forecast accuracy can
+  be compared with METARs later.
 - Magnetic variation is stored with WEST as negative. True heading =
   magnetic heading + mag_var_deg.
 - Crosswind: METAR wind directions are TRUE, so always convert runway

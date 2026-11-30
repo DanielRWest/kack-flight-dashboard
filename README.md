@@ -227,6 +227,12 @@ VFR / MVFR / IFR / LIFR reports in each month (hover a bar for details; the
 **Show as table** switch shows the numbers instead), and a table of every
 issue and its reason, with checkboxes beside it to choose which issues to show.
 
+The **Forecast (TAF)** tab shows the latest saved TAF from aviationweather.gov:
+one row per forecast period from now on, with the flight category (the worst
+of the main forecast and any TEMPO/PROB/BECMG section) and the raw TAF. It
+warns if the TAF has expired. Your wind and crosswind limits aren't checked
+against the forecast yet.
+
 It's a planning aid, not an official weather briefing, and says so at the top.
 
 ## Keep the data up to date
@@ -256,6 +262,27 @@ Notes:
 - After this, the database is the main copy of the data. `data/ACK_metar.csv`
   is just the original download (and `summarize.py` still reads it).
 
+## Get the forecast (TAF)
+
+```
+python taf.py ACK
+```
+
+This downloads Nantucket's current TAF (airport forecast) from
+aviationweather.gov, saves it in the database (the `tafs` table), and prints
+the forecast flight category from each change time:
+
+```
+From Mon 14:00 UTC: IFR
+    Main forecast: IFR, wind 160 at 20 G38 kt, 1 mi RA BR, ceiling 800 ft
+```
+
+TEMPO and PROB sections ("maybe" weather) are listed under the main forecast,
+and the first line uses the worst of them. Like `update.py`, it downloads at
+most once every 10 minutes (`--force` skips the wait), and a failed download
+leaves your saved data as it was. Each TAF is kept, so forecasts can later be
+compared with what actually happened.
+
 ## Run the tests
 
 ```
@@ -263,7 +290,7 @@ pytest
 ```
 
 The tests use a tiny made-up CSV, so they work even before you download any
-data. If everything is working, the last line says `93 passed`.
+data. If everything is working, the last line says `130 passed`.
 
 ## Project layout
 
@@ -274,6 +301,7 @@ reference/              airports, runways, and pilot minimums (hand-edited, in g
 rules.py                issue rules (flight category, minimums, wind, gusts, crosswind, fog risk)
 flag.py                 runs the rules on every report; fills the conditions and issues tables
 update.py               fetches new reports from IEM, adds them, and re-runs the rules
+taf.py                  downloads and saves TAF forecasts; reads the forecast for a time
 app.py                  the Streamlit dashboard (streamlit run app.py)
 dashboard.py            works out what the dashboard shows (status, verdict, history)
 tests/test_summarize.py tests for summarize.py
@@ -281,6 +309,7 @@ tests/test_load.py      tests for load.py
 tests/test_rules.py     tests for rules.py
 tests/test_flag.py      tests for flag.py
 tests/test_update.py    tests for update.py (uses a fake IEM, no internet needed)
+tests/test_taf.py       tests for taf.py (uses a fake aviationweather.gov, no internet needed)
 tests/test_dashboard.py tests for dashboard.py
 tests/test_app.py       loads the dashboard page with a test database (offline)
 requirements.txt        packages to install
