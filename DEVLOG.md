@@ -5,9 +5,9 @@ One entry per work session. Claude Code adds entries when I run `/log`.
 
 ---
 
-## 2026-11-28: Phase 2 started (database and reference tables)
+## Session 2: Phase 2 started (database and reference tables)
 
-Same day as Phase 1, a week ahead of the Dec 5 start. Two of the Phase 2 roadmap items are done.
+Started right after Phase 1, ahead of the Phase 2 schedule. Two of the Phase 2 roadmap items are done.
 
 ### Built
 | Step | What I did | Result |
@@ -39,9 +39,9 @@ Tests: 13 → 24, all passing.
 
 ---
 
-## 2026-11-28: Phase 1 complete
+## Session 1: Phase 1 complete
 
-From no coding tools to a working, tested project on GitHub in one afternoon (about 2:30 to 4:30 PM ET), six days ahead of the Dec 4 target.
+From no coding tools to a working, tested project on GitHub in one afternoon, ahead of the Phase 1 target.
 
 ### Built
 | Step | What I did | Result |
