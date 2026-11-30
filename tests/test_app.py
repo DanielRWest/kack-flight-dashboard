@@ -71,3 +71,41 @@ def test_page_shows_unknown_when_report_is_late(tmp_path, monkeypatch):
     app = run_app(tmp_path, monkeypatch, report_age_minutes=180)
     assert app.error and "UNKNOWN" in app.error[0].value
     assert "3 hours old" in app.error[0].value
+
+
+def test_page_has_two_tabs(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch)
+    assert [t.label for t in app.tabs] == ["Latest report", "History"]
+
+
+def test_history_tab_has_filters_chart_and_issue_checkboxes(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch, gust=30)
+    assert len(app.date_input) == 1
+    assert [m.label for m in app.multiselect] == ["Flight category (issues table)"]
+    assert [c.label for c in app.checkbox] == [
+        "All issues", "Flight category", "Below minimums", "Wind", "Gusts", "Crosswind", "Fog risk"]
+    assert all(c.value for c in app.checkbox)  # everything ticked to start
+    assert len(app.get("vega_lite_chart")) == 1
+    assert set(app.dataframe[-1].value["Issue"]) == {"Gusts"}
+
+
+def test_table_toggle_switches_between_chart_and_table(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch)
+    assert len(app.get("vega_lite_chart")) == 1 and len(app.dataframe) == 1  # chart + issues table
+    app.toggle[0].set_value(True).run()
+    assert len(app.get("vega_lite_chart")) == 0 and len(app.dataframe) == 2  # chart table + issues table
+
+
+def test_issue_checkboxes_filter_the_table(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch, gust=30)
+    assert len(app.dataframe[-1].value) == 1
+    app.checkbox(key="show_all_issues").uncheck().run()  # untick All: every box unticks
+    assert not any(c.value for c in app.checkbox)
+    assert len(app.dataframe[-1].value) == 0
+    app.checkbox(key="show_gust").check().run()           # just Gusts
+    assert len(app.dataframe[-1].value) == 1
+    assert app.checkbox(key="show_all_issues").value is False
+    for key in ["show_flight_category", "show_below_minimums", "show_wind",
+                "show_crosswind", "show_fog_risk"]:
+        app.checkbox(key=key).check().run()
+    assert app.checkbox(key="show_all_issues").value is True  # All follows the boxes

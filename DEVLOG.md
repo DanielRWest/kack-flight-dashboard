@@ -96,7 +96,7 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 - [x] Check crosswind limits against gusts too, not just steady wind.
 
 **Seasons and statistics**
-- [ ] Month and season breakdown (Winter = Dec to Feb, Spring = Mar to May, Summer = Jun to Aug, Fall = Sep to Nov): reports, IFR %, avg/max wind, visibility, for each month and season.
+- [ ] Month and season breakdown (monthly flight category shares are now on the dashboard; seasons and wind/visibility still to do) (Winter = Dec to Feb, Spring = Mar to May, Summer = Jun to Aug, Fall = Sep to Nov): reports, IFR %, avg/max wind, visibility, for each month and season.
 - [ ] Compare like with like: the data now has two falls (2025 and 2026) but one of every other season, so show each year separately or use averages, not raw counts.
 - [ ] Have `summarize.py` read from the database instead of the CSV, so both tools use the same (de-duplicated) data.
 - [ ] Fog trend rule: warn when the temperature/dew point spread is *shrinking* over several reports (e.g. 6 F to 2 F in two hours). Likely a better early warning than a single report's spread.
@@ -108,8 +108,9 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 - [x] Show the late-report warning prominently on the dashboard, instead of showing old conditions as current (the UNKNOWN verdict).
 - [ ] Handle trace rainfall: `to_number()` would crash on "T" in the rain column (`p01i`); fix before summarizing rainfall.
 - [x] SQLite database, with a station column on every weather table.
-- [ ] Streamlit dashboard, clearly labeled as a planning aid, not an official briefing.
+- [x] Streamlit dashboard, clearly labeled as a planning aid, not an official briefing.
 - [ ] More airports (e.g. Martha's Vineyard, MVY) later. Don't build it yet, just don't block it.
+- [ ] Flight planner: enter a destination airport and an ETA, and see the expected conditions there at that time, checked against my minimums (and the same for the departure airport at departure time). Needs: more airports (destination data, runways), TAF forecasts from aviationweather.gov (conditions at a future time come from forecasts, not reports), and a way to pick the TAF period that covers the ETA. Still a planning aid, not a briefing.
 
 ---
 

@@ -1,16 +1,25 @@
 """Tests for dashboard.py, using a tiny in-memory database."""
 
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
 
+import pandas as pd
 import pytest
 
 from dashboard import (
+    CATEGORY_COLORS,
+    CATEGORY_ORDER,
+    category_share_by_month,
+    contrast_ratio,
+    first_bar_labels,
+    issues_frame,
+    label_text_color,
     is_missing_data,
     latest_status,
     limits_are_placeholder,
     needs_flagging,
     pilot_names,
+    report_date_range,
     runways_are_approximate,
     verdict,
 )
@@ -99,3 +108,101 @@ def test_placeholder_and_approximate_notes(conn):
     assert runways_are_approximate(conn, "ACK") is True
     conn.execute("UPDATE runways SET approximate = 0")
     assert runways_are_approximate(conn, "ACK") is False
+
+
+@pytest.fixture
+def history():
+    """A database with reports and results over two months."""
+    c = sqlite3.connect(":memory:")
+    create_tables(c)
+    rows = [  # (valid, category)
+        ("2026-10-31 23:53", "LIFR"),
+        ("2026-11-01 00:53", "VFR"), ("2026-11-01 01:53", "VFR"),
+        ("2026-11-01 02:53", "IFR"), ("2026-11-02 03:53", None),
+    ]
+    for valid, category in rows:
+        c.execute("INSERT INTO metars (station, valid) VALUES ('ACK', ?)", (valid,))
+        c.execute("INSERT INTO conditions (station, valid, category) VALUES ('ACK', ?, ?)", (valid, category))
+    issues = [
+        ("2026-10-31 23:53", "flight_category", "LIFR: ceiling 200 ft, visibility 0.5 mi"),
+        ("2026-11-01 01:53", "gust", "Gusts 30 kt over my 20 kt limit"),
+        ("2026-11-01 02:53", "flight_category", "IFR: ceiling 800 ft, visibility 10 mi"),
+        ("2026-11-01 02:53", "gust", "Gusts 25 kt over my 20 kt limit"),
+        ("2026-11-02 03:53", "flight_category", "Flight category unknown: visibility missing"),
+    ]
+    c.executemany("INSERT INTO issues VALUES ('ACK', ?, 'tester', ?, ?)", issues)
+    c.execute("INSERT INTO issues VALUES ('ACK', '2026-11-01 01:53', 'other', 'gust', 'not mine')")
+    return c
+
+
+def test_report_date_range(history):
+    assert report_date_range(history, "ACK") == (date(2026, 10, 31), date(2026, 11, 2))
+    assert report_date_range(history, "BOS") is None
+
+
+def test_issues_frame_columns_order_and_pilot(history):
+    df = issues_frame(history, "ACK", "tester", date(2026, 10, 1), date(2026, 11, 30))
+    assert list(df.columns) == ["Time (UTC)", "Category", "Issue", "Reason"]
+    assert len(df) == 5                                   # not the other pilot's issue
+    assert df["Time (UTC)"].iloc[0] == "2026-11-02 03:53"  # newest first
+    assert df["Category"].iloc[0] == "Unknown"            # missing category is labeled
+    assert set(df["Issue"]) == {"Flight category", "Gusts"}  # friendly names
+
+
+def test_issues_frame_filters(history):
+    nov = issues_frame(history, "ACK", "tester", date(2026, 11, 1), date(2026, 11, 1))
+    assert len(nov) == 3  # only Nov 1: end date is included, Oct 31 and Nov 2 are not
+    gusts = issues_frame(history, "ACK", "tester", date(2026, 10, 1), date(2026, 11, 30), rules=["gust"])
+    assert list(gusts["Issue"]) == ["Gusts", "Gusts"]
+    ifr = issues_frame(history, "ACK", "tester", date(2026, 10, 1), date(2026, 11, 30), categories=["IFR"])
+    assert set(ifr["Time (UTC)"]) == {"2026-11-01 02:53"}
+
+
+def test_category_share_by_month(history):
+    df = category_share_by_month(history, "ACK", date(2026, 10, 1), date(2026, 11, 30))
+    oct_ = df[df["month"] == "2026-10"]
+    assert list(oct_["category"]) == ["LIFR"] and oct_["share"].iloc[0] == 1.0
+    nov = df[df["month"] == "2026-11"]
+    assert list(nov["category"]) == ["VFR", "IFR"]          # best to worst; unknown left out
+    assert list(nov["share"]) == pytest.approx([2 / 3, 1 / 3])  # shares, not counts
+    assert nov["share"].sum() == pytest.approx(1.0)
+
+
+def test_category_colors_cover_every_category():
+    for theme in ("light", "dark"):
+        assert list(CATEGORY_COLORS[theme]) == CATEGORY_ORDER
+
+
+def test_contrast_ratio_and_label_text_color():
+    assert contrast_ratio("#ffffff", "#000000") == pytest.approx(21.0)
+    assert contrast_ratio("#ffffff", "#ffffff") == pytest.approx(1.0)
+    assert label_text_color("#000080") == "#ffffff"  # dark fill -> white text
+    assert label_text_color("#ffff66") == "#191919"  # light fill -> dark text
+    # Every flight category color gets a readable label in both modes.
+    for theme in ("light", "dark"):
+        for fill in CATEGORY_COLORS[theme].values():
+            assert contrast_ratio(label_text_color(fill), fill) >= 4
+
+
+def share_for(first_month_shares):
+    """A tiny share table: the given shares for 2026-01, then an even split for 2026-02."""
+    rows = [("2026-01", c, s) for c, s in first_month_shares.items()]
+    rows += [("2026-02", c, 0.25) for c in CATEGORY_ORDER]
+    df = pd.DataFrame(rows, columns=["month", "category", "share"])
+    df["order"] = df["category"].map(CATEGORY_ORDER.index)
+    return df
+
+
+def test_first_bar_labels_only_where_they_fit():
+    share = share_for({"VFR": 0.80, "MVFR": 0.05, "IFR": 0.10, "LIFR": 0.05})
+    labels = first_bar_labels(share, plot_height_px=320)  # 22 px needed = 6.9% of 320
+    assert list(labels["category"]) == ["VFR", "IFR"]    # 5% sections (16 px) don't fit
+    assert set(labels["month"]) == {"2026-01"}           # only the oldest bar
+    assert list(labels["middle"]) == pytest.approx([0.40, 0.90])  # centered in each section
+
+
+def test_first_bar_labels_come_back_when_the_oldest_bar_changes():
+    share = share_for({"VFR": 0.80, "MVFR": 0.05, "IFR": 0.10, "LIFR": 0.05})
+    later = share[share["month"] == "2026-02"]  # e.g. the date filter now starts in February
+    assert list(first_bar_labels(later, 320)["category"]) == CATEGORY_ORDER  # 25% each: all fit
+    assert first_bar_labels(share.iloc[0:0], 320).empty

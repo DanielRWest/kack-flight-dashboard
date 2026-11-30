@@ -64,6 +64,14 @@ Make small changes I can review, not big rewrites.
   couldn't be done; GO only with no issues. Never show GO for old or
   missing data. Keep dashboard logic in dashboard.py (tested); app.py
   only displays it.
+- Flight category colors (dashboard.CATEGORY_COLORS): VFR green, MVFR
+  blue, IFR red, LIFR violet (not magenta: too close to IFR red). Light
+  and dark versions were checked for color-blind separation, normal
+  vision, and contrast; re-check before changing them. The chart shows
+  shares per month, not counts, and ignores the category filter.
+  Category names are drawn inside the oldest bar, only in sections tall
+  enough to fit (dashboard.first_bar_labels), in white or near-black,
+  whichever contrasts more (dashboard.label_text_color).
 - Magnetic variation is stored with WEST as negative. True heading =
   magnetic heading + mag_var_deg.
 - Crosswind: METAR wind directions are TRUE, so always convert runway

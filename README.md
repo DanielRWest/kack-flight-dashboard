@@ -222,6 +222,11 @@ re-runs the rules if anything new arrived, and shows the latest report:
 - the flight category, report time (UTC) and age, best runway, and crosswind
 - the reasons, and the raw METAR
 
+A second tab, **History**, has a date filter, a chart of the share of
+VFR / MVFR / IFR / LIFR reports in each month (hover a bar for details; the
+**Show as table** switch shows the numbers instead), and a table of every
+issue and its reason, with checkboxes beside it to choose which issues to show.
+
 It's a planning aid, not an official weather briefing, and says so at the top.
 
 ## Keep the data up to date
@@ -258,7 +263,7 @@ pytest
 ```
 
 The tests use a tiny made-up CSV, so they work even before you download any
-data. If everything is working, the last line says `81 passed`.
+data. If everything is working, the last line says `93 passed`.
 
 ## Project layout
 
@@ -270,7 +275,7 @@ rules.py                issue rules (flight category, minimums, wind, gusts, cro
 flag.py                 runs the rules on every report; fills the conditions and issues tables
 update.py               fetches new reports from IEM, adds them, and re-runs the rules
 app.py                  the Streamlit dashboard (streamlit run app.py)
-dashboard.py            works out what the dashboard shows (status, verdict)
+dashboard.py            works out what the dashboard shows (status, verdict, history)
 tests/test_summarize.py tests for summarize.py
 tests/test_load.py      tests for load.py
 tests/test_rules.py     tests for rules.py
