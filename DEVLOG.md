@@ -105,7 +105,7 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 **Data and app**
 - [x] Auto-update from IEM: `update.py` fetches new reports, adds them, and re-runs the rules (at most every 10 minutes).
 - [x] Late-report rule: `report_is_late()` (over 75 minutes old) and `describe_age()` in rules.py; `update.py` warns when the latest report is late.
-- [ ] Show the late-report warning prominently on the dashboard, instead of showing old conditions as current.
+- [x] Show the late-report warning prominently on the dashboard, instead of showing old conditions as current (the UNKNOWN verdict).
 - [ ] Handle trace rainfall: `to_number()` would crash on "T" in the rain column (`p01i`); fix before summarizing rainfall.
 - [x] SQLite database, with a station column on every weather table.
 - [ ] Streamlit dashboard, clearly labeled as a planning aid, not an official briefing.

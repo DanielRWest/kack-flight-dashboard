@@ -14,6 +14,7 @@ Make small changes I can review, not big rewrites.
 ## Commands
 - Activate venv: source .venv/bin/activate
 - Run tests: pytest
+- Open the dashboard: streamlit run app.py (Ctrl + C to stop)
 - Load the CSV into the database (data/weather.db): python load.py ACK
 - Fetch new reports from IEM, add them, re-run the rules: python update.py ACK
   (--force skips the 10-minute wait; IEM may answer "too many requests")
@@ -56,6 +57,13 @@ Make small changes I can review, not big rewrites.
   every 10 minutes, and never send anything identifying in requests.
   If a download fails, leave the data untouched and say why.
 - Tests never use the internet: pass a fake fetch function instead.
+  The app tests set KACK_OFFLINE=1 and KACK_DB to a test database.
+- Dashboard verdicts (dashboard.verdict): UNKNOWN if the latest report
+  is late; NO-GO for IFR/LIFR or any exceeded limit (below_minimums,
+  wind, gust, crosswind); CAUTION for MVFR, fog risk, or a check that
+  couldn't be done; GO only with no issues. Never show GO for old or
+  missing data. Keep dashboard logic in dashboard.py (tested); app.py
+  only displays it.
 - Magnetic variation is stored with WEST as negative. True heading =
   magnetic heading + mag_var_deg.
 - Crosswind: METAR wind directions are TRUE, so always convert runway

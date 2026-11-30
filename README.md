@@ -200,6 +200,30 @@ Reports with no issues at all:
 sqlite3 -header -column data/weather.db "SELECT COUNT(*) AS all_clear FROM conditions c WHERE NOT EXISTS (SELECT 1 FROM issues i WHERE i.station = c.station AND i.valid = c.valid);"
 ```
 
+## Open the dashboard
+
+```
+streamlit run app.py
+```
+
+This opens the dashboard in your web browser (at `http://localhost:8501`).
+It runs only on your computer. To stop it, go back to the terminal and press
+**Ctrl + C**.
+
+When it opens, it checks IEM for new reports (at most every 10 minutes),
+re-runs the rules if anything new arrived, and shows the latest report:
+
+- a verdict, using the minimums chosen in the sidebar:
+  - **GO**: no issues
+  - **CAUTION**: no limits exceeded, but something to read (MVFR, fog risk,
+    or data missing so a check couldn't be done)
+  - **NO-GO**: IFR/LIFR, or a limit exceeded
+  - **UNKNOWN**: the latest report is more than 75 minutes old
+- the flight category, report time (UTC) and age, best runway, and crosswind
+- the reasons, and the raw METAR
+
+It's a planning aid, not an official weather briefing, and says so at the top.
+
 ## Keep the data up to date
 
 ```
@@ -234,7 +258,7 @@ pytest
 ```
 
 The tests use a tiny made-up CSV, so they work even before you download any
-data. If everything is working, the last line says `69 passed`.
+data. If everything is working, the last line says `81 passed`.
 
 ## Project layout
 
@@ -245,11 +269,15 @@ reference/              airports, runways, and pilot minimums (hand-edited, in g
 rules.py                issue rules (flight category, minimums, wind, gusts, crosswind, fog risk)
 flag.py                 runs the rules on every report; fills the conditions and issues tables
 update.py               fetches new reports from IEM, adds them, and re-runs the rules
+app.py                  the Streamlit dashboard (streamlit run app.py)
+dashboard.py            works out what the dashboard shows (status, verdict)
 tests/test_summarize.py tests for summarize.py
 tests/test_load.py      tests for load.py
 tests/test_rules.py     tests for rules.py
 tests/test_flag.py      tests for flag.py
 tests/test_update.py    tests for update.py (uses a fake IEM, no internet needed)
+tests/test_dashboard.py tests for dashboard.py
+tests/test_app.py       loads the dashboard page with a test database (offline)
 requirements.txt        packages to install
 pytest.ini              pytest settings
 data/                   downloaded CSV files and weather.db (not stored in git)

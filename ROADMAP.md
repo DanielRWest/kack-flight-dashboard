@@ -33,7 +33,7 @@ Nothing.
 ## Phase 3: Dashboard and harness study (Dec 16 to Dec 20)
 Learn: Streamlit basics, APIs and HTTP, Anthropic's harness articles, one Agent SDK demo.
 - [ ] `app.py` Streamlit page: today's go/no-go status, table of flagged reports with reasons, chart, filters
-- [ ] Label it "planning aid, not an official weather briefing"
+- [x] Label it "planning aid, not an official weather briefing"
 - [ ] Optional stretch: live METAR/TAF from the aviationweather.gov Data API
 - [ ] Optional stretch: NOAA planetary K-index, flag Kp 5+ (GPS/HF radio disruption)
 
