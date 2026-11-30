@@ -123,8 +123,8 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 
 **"Can I fly?" check**
 - [ ] Get my CFI's solo endorsement limits and put them in `reference/minimums.csv` in place of the `example_student` placeholder (3,000 ft, 5 mi, 15 kt wind, 20 kt gust, 8 kt crosswind).
-- [ ] Pilot-minimums check: my own ceiling, visibility, wind, gust, and crosswind limits, stored as data (not code), so each report is flagged as within or outside them.
-- [ ] Flight category for each report: VFR / MVFR / IFR / LIFR.
+- [x] Pilot-minimums check: my own ceiling, visibility, wind, gust, and crosswind limits, stored as data (not code), so each report is flagged as within or outside them.
+- [x] Flight category for each report: VFR / MVFR / IFR / LIFR.
 - [ ] Day vs. night: student visibility minimum is 3 mi by day but 5 mi at night, so the check needs sunrise/sunset times for ACK.
 - [ ] Local time: the data is in UTC; show Eastern time (with daylight saving) in the dashboard.
 
@@ -146,7 +146,7 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 - [x] Auto-update from IEM: `update.py` fetches new reports, adds them, and re-runs the rules (at most every 10 minutes).
 - [x] Late-report rule: `report_is_late()` (over 75 minutes old) and `describe_age()` in rules.py; `update.py` warns when the latest report is late.
 - [x] Show the late-report warning prominently on the dashboard, instead of showing old conditions as current (the UNKNOWN verdict).
-- [ ] Handle trace rainfall: `to_number()` would crash on "T" in the rain column (`p01i`); fix before summarizing rainfall.
+- [x] Handle trace rainfall: `to_number()` now counts "T" (trace) as 0 instead of crashing.
 - [x] SQLite database, with a station column on every weather table.
 - [x] Streamlit dashboard, clearly labeled as a planning aid, not an official briefing.
 - [ ] More airports (e.g. Martha's Vineyard, MVY) later. Don't build it yet, just don't block it.

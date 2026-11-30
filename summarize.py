@@ -20,10 +20,16 @@ IFR_VISIBILITY_SM = 3
 
 
 def to_number(text):
-    """Turn a cell into a number, or None if it is missing ("M" or blank)."""
+    """Turn a cell into a number, or None if it is missing ("M" or blank).
+
+    "T" (trace: rain or ice too small to measure, under 0.01 inch) counts as 0,
+    the usual way rainfall totals are added up.
+    """
     text = text.strip()
     if text == "" or text == "M":
         return None
+    if text == "T":
+        return 0.0
     return float(text)
 
 

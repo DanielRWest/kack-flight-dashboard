@@ -51,6 +51,13 @@ def test_to_number_treats_M_and_blank_as_missing():
     assert to_number(" 64.00 ") == 64.0
 
 
+def test_to_number_counts_trace_as_zero():
+    # Rain and ice columns say "T" for amounts too small to measure.
+    assert to_number("T") == 0.0
+    assert to_number(" T ") == 0.0
+    assert to_number("0.01") == 0.01
+
+
 def test_load_reports_reads_every_row(fake_reports):
     assert len(fake_reports) == 4
     assert fake_reports[0]["tmpf"] == "60.00"

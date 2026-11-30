@@ -290,7 +290,7 @@ pytest
 ```
 
 The tests use a tiny made-up CSV, so they work even before you download any
-data. If everything is working, the last line says `130 passed`.
+data. If everything is working, the last line says `131 passed`.
 
 ## Project layout
 
