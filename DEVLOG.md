@@ -92,8 +92,8 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 - [x] Airports, runways, and minimums tables, loaded from hand-edited files in `reference/`.
 - [ ] Put the exact runway headings in `reference/runways.csv`: replace the approximate 60 / 240 / 150 / 330 with the magnetic headings from the FAA airport diagram for ACK, and change `approximate` to `no`.
 - [ ] Check ACK's magnetic variation (currently -14.5, i.e. 14.5° W) on the current sectional chart and update `reference/airports.csv`.
-- [ ] Headwind and crosswind components for each runway. METAR winds are relative to true north but runway numbers are magnetic, so correct for magnetic variation.
-- [ ] Check crosswind limits against gusts too, not just steady wind.
+- [x] Headwind and crosswind components for each runway. METAR winds are relative to true north but runway numbers are magnetic, so correct for magnetic variation.
+- [x] Check crosswind limits against gusts too, not just steady wind.
 
 **Seasons and statistics**
 - [ ] Month and season breakdown (Winter = Dec to Feb, Spring = Mar to May, Summer = Jun to Aug, Fall = Sep to Nov): reports, IFR %, avg/max wind, visibility, for each month and season.

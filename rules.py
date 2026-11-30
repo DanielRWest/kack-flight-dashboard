@@ -12,6 +12,7 @@ Most rules answer:
 fog_risk is the exception: it answers "high", "moderate", "none", or None.
 """
 
+import math
 from datetime import timedelta
 
 # Cloud cover codes that count as a ceiling: broken, overcast, sky obscured.
@@ -181,3 +182,62 @@ def fog_outlook_message(level, rates, hours=FOG_LOOKAHEAD_HOURS):
     return (f"{level.capitalize()} fog risk: in past reports like this, conditions "
             f"turned IFR or LIFR within {hours} hours about {bad / count:.0%} "
             f"of the time ({count:,} reports).")
+
+
+def magnetic_to_true(heading_mag, mag_var_deg):
+    """Convert a magnetic heading to true, in degrees from 0 up to (not including) 360.
+
+    Variation is stored with WEST as negative, so true = magnetic + variation.
+    Example at ACK (about -14.5): runway 24 at 240 magnetic is 225.5 true.
+    """
+    return (heading_mag + mag_var_deg) % 360
+
+
+def wind_components(wind_dir_true, wind_kt, runway_true):
+    """Split the wind into (headwind, crosswind) for one runway, in knots.
+
+    Both directions must be TRUE degrees (METAR winds are true; convert runway
+    headings with magnetic_to_true first).
+    headwind: along the runway toward you. Negative means a tailwind.
+    crosswind: across the runway, always given as a positive number.
+    """
+    angle = math.radians(wind_dir_true - runway_true)
+    headwind = wind_kt * math.cos(angle)
+    crosswind = abs(wind_kt * math.sin(angle))
+    return headwind, crosswind
+
+
+def best_runway(wind_dir_true, wind_kt, runways):
+    """The runway end with the least crosswind; if tied, the one with more headwind.
+
+    runways is a list of (name, heading_true) pairs, e.g. [("06", 45.5), ("24", 225.5)].
+    Returns (name, headwind, crosswind), or None if there are no runways.
+    """
+    best = None
+    for name, heading_true in runways:
+        headwind, crosswind = wind_components(wind_dir_true, wind_kt, heading_true)
+        # Round so that runway ends with the same crosswind count as tied.
+        key = (round(crosswind, 6), -headwind)
+        if best is None or key < best[0]:
+            best = (key, (name, headwind, crosswind))
+    return None if best is None else best[1]
+
+
+def crosswind_over_limit(wind_dir_true, wind_kt, gust_kt, runways, max_crosswind_kt):
+    """True if the crosswind on the best runway is over the pilot's limit.
+
+    - Gusts count: if there's a gust, the gust speed is used, since that's the
+      crosswind you'd have to handle.
+    - Calm wind (0 kt) is never an issue.
+    - Variable wind (no direction) assumes the worst: all of it is crosswind.
+    - Returns None if the wind speed or the limit is missing, or there are no runways.
+    """
+    if wind_kt is None or max_crosswind_kt is None or not runways:
+        return None
+    speed = max(wind_kt, gust_kt or 0)
+    if speed == 0:
+        return False
+    if wind_dir_true is None:
+        return speed > max_crosswind_kt
+    _, _, crosswind = best_runway(wind_dir_true, speed, runways)
+    return crosswind > max_crosswind_kt

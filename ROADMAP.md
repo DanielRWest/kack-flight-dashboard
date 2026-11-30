@@ -13,7 +13,7 @@ Off Dec 12 to 15. Check off items as they're done.
 Learn: SQL basics (SQLBolt lessons 1 to 12), sqlite3 from Python, pytest, debugging with breakpoints.
 - [x] `load.py`: create SQLite tables and load the CSV into a `metars` table (with a station column)
 - [x] `airports` and `runways` tables (KACK: runways 6/24 and 15/33) and a `minimums` table for pilot limits
-- [ ] Issue rules as pure functions in `rules.py`, at least 3 of:
+- [x] Issue rules as pure functions in `rules.py`, at least 3 of:
   - flight category MVFR / IFR / LIFR (low ceiling or visibility)
   - gusts over the pilot's limit
   - crosswind over the pilot's limit for the best runway
@@ -21,7 +21,7 @@ Learn: SQL basics (SQLBolt lessons 1 to 12), sqlite3 from Python, pytest, debugg
   - temperature/dew point spread under 3 C (fog risk)
   - missing or late reports
 - [ ] Save flagged reports to an `issues` table with the reason for each
-- [ ] Tests for the import and every rule (aim for 8+ tests)
+- [x] Tests for the import and every rule (aim for 8+ tests)
 - [ ] Be able to query issues with SQL
 - [ ] Everything committed and pushed by Dec 11
 

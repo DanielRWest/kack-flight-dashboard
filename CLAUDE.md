@@ -43,6 +43,11 @@ Make small changes I can review, not big rewrites.
   "in past reports like this", not as a forecast.
 - Magnetic variation is stored with WEST as negative. True heading =
   magnetic heading + mag_var_deg.
+- Crosswind: METAR wind directions are TRUE, so always convert runway
+  headings with magnetic_to_true() before comparing. The crosswind rule
+  uses the gust speed when there is one, picks the runway end with the
+  least crosswind (then most headwind), and treats variable wind (no
+  direction) as all crosswind.
 - ACK runway headings and the example_student minimums are placeholders
   until replaced with real numbers; don't treat them as exact.
 - Pilot minimums (ceiling, visibility, max crosswind) are stored as

@@ -1,18 +1,25 @@
 """Tests for rules.py. Each rule is tested with made-up numbers, including the
 exact boundary values where the answer changes."""
 
+import math
 from datetime import datetime, timedelta
+
+import pytest
 
 from rules import (
     below_minimums,
+    best_runway,
     category_from_ceiling,
     category_from_visibility,
+    crosswind_over_limit,
     flight_category,
     fog_outlook_message,
     fog_outlook_rates,
     fog_risk,
     gust_over_limit,
     lowest_ceiling,
+    magnetic_to_true,
+    wind_components,
     wind_over_limit,
 )
 
@@ -128,3 +135,69 @@ def test_fog_outlook_message():
     assert fog_outlook_message(None, rates) is None
     assert fog_outlook_message("moderate", {"moderate": (0, 0)}) == (
         "Moderate fog risk (no past reports to compare yet).")
+
+
+# ACK runways converted to TRUE headings with -14.5 variation.
+ACK_RUNWAYS_TRUE = [("06", 45.5), ("24", 225.5), ("15", 135.5), ("33", 315.5)]
+
+
+def test_magnetic_to_true():
+    assert magnetic_to_true(240, -14.5) == pytest.approx(225.5)  # west variation subtracts
+    assert magnetic_to_true(5, -14.5) == pytest.approx(350.5)    # wraps around past north
+    assert magnetic_to_true(355, 10) == pytest.approx(5)         # east variation, wraps the other way
+
+
+def test_wind_components_basic_angles():
+    head, cross = wind_components(90, 10, 90)    # straight down the runway
+    assert head == pytest.approx(10) and cross == pytest.approx(0)
+    head, cross = wind_components(180, 10, 90)   # 90 degrees off: all crosswind
+    assert head == pytest.approx(0, abs=1e-9) and cross == pytest.approx(10)
+    head, cross = wind_components(270, 10, 90)   # from behind: tailwind
+    assert head == pytest.approx(-10) and cross == pytest.approx(0, abs=1e-9)
+    head, cross = wind_components(120, 10, 90)   # 30 degrees off: half is crosswind
+    assert cross == pytest.approx(5)
+    head, cross = wind_components(60, 10, 90)    # 30 degrees off the other side: still positive
+    assert cross == pytest.approx(5)
+
+
+def test_wind_components_across_north():
+    # Wind from 350 onto a runway heading 010 is only 20 degrees off, not 340.
+    head, cross = wind_components(350, 10, 10)
+    assert head == pytest.approx(10 * math.cos(math.radians(20)))
+    assert cross == pytest.approx(10 * math.sin(math.radians(20)))
+
+
+def test_true_vs_magnetic_matters_at_ack():
+    # Wind from 240 TRUE looks lined up with runway 24 (240 magnetic), but runway 24
+    # is really 225.5 true, so there's a 14.5-degree angle and real crosswind.
+    _, cross = wind_components(240, 10, magnetic_to_true(240, -14.5))
+    assert cross == pytest.approx(10 * math.sin(math.radians(14.5)))  # about 2.5 kt
+    assert cross > 2.4
+
+
+def test_best_runway_picks_least_crosswind_then_headwind():
+    # Wind from 225 true: runway 24 (225.5 true) is almost straight into the wind.
+    name, head, cross = best_runway(225, 20, ACK_RUNWAYS_TRUE)
+    assert name == "24" and head > 19.9 and cross < 0.2
+    # Wind from 45 true: same crosswind on 06 and 24, but 06 has the headwind.
+    name, head, _ = best_runway(45, 20, ACK_RUNWAYS_TRUE)
+    assert name == "06" and head > 0
+    # Wind from 135 true: runway 15.
+    assert best_runway(135, 20, ACK_RUNWAYS_TRUE)[0] == "15"
+    assert best_runway(90, 10, []) is None
+
+
+def test_crosswind_over_limit():
+    # Wind from 90 true is 44.5 degrees off runways 06 and 15: about 7 kt crosswind at 10 kt.
+    assert crosswind_over_limit(90, 10, None, ACK_RUNWAYS_TRUE, 8) is False
+    assert crosswind_over_limit(90, 10, 15, ACK_RUNWAYS_TRUE, 8) is True   # the gust counts
+    assert crosswind_over_limit(225, 25, None, ACK_RUNWAYS_TRUE, 8) is False  # strong but straight down 24
+
+
+def test_crosswind_calm_variable_and_missing():
+    assert crosswind_over_limit(0, 0, None, ACK_RUNWAYS_TRUE, 8) is False     # calm
+    assert crosswind_over_limit(None, 5, None, ACK_RUNWAYS_TRUE, 8) is False  # variable, 5 kt: worst case 5
+    assert crosswind_over_limit(None, 10, None, ACK_RUNWAYS_TRUE, 8) is True  # variable, 10 kt: worst case 10
+    assert crosswind_over_limit(90, None, None, ACK_RUNWAYS_TRUE, 8) is None  # wind missing
+    assert crosswind_over_limit(90, 10, None, ACK_RUNWAYS_TRUE, None) is None # no limit set
+    assert crosswind_over_limit(90, 10, None, [], 8) is None                  # no runways

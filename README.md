@@ -144,7 +144,7 @@ pytest
 ```
 
 The tests use a tiny made-up CSV, so they work even before you download any
-data. If everything is working, the last line says `37 passed`.
+data. If everything is working, the last line says `44 passed`.
 
 ## Project layout
 
@@ -152,7 +152,7 @@ data. If everything is working, the last line says `37 passed`.
 summarize.py            the summary script
 load.py                 loads the CSV and reference files into the SQLite database
 reference/              airports, runways, and pilot minimums (hand-edited, in git)
-rules.py                issue rules (flight category, minimums, wind, gusts, fog risk)
+rules.py                issue rules (flight category, minimums, wind, gusts, crosswind, fog risk)
 tests/test_summarize.py tests for summarize.py
 tests/test_load.py      tests for load.py
 tests/test_rules.py     tests for rules.py
