@@ -99,6 +99,7 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 - [ ] Month and season breakdown (Winter = Dec to Feb, Spring = Mar to May, Summer = Jun to Aug, Fall = Sep to Nov): reports, IFR %, avg/max wind, visibility, for each month and season.
 - [ ] Compare like with like: the data now has two falls (2025 and 2026) but one of every other season, so show each year separately or use averages, not raw counts.
 - [ ] Have `summarize.py` read from the database instead of the CSV, so both tools use the same (de-duplicated) data.
+- [ ] Fog trend rule: warn when the temperature/dew point spread is *shrinking* over several reports (e.g. 6 F to 2 F in two hours). Likely a better early warning than a single report's spread.
 
 **Data and app**
 - [ ] Handle trace rainfall: `to_number()` would crash on "T" in the rain column (`p01i`); fix before summarizing rainfall.

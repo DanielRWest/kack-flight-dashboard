@@ -1,0 +1,183 @@
+"""Issue rules: small functions that look at one weather report's values and
+say whether something is a problem.
+
+Each rule is "pure": it only uses the values you pass in. It doesn't read
+files or the database, and it always gives the same answer for the same
+values, which makes it easy to test.
+
+Most rules answer:
+    True   there is an issue
+    False  no issue
+    None   can't tell (a value it needs is missing)
+fog_risk is the exception: it answers "high", "moderate", "none", or None.
+"""
+
+from datetime import timedelta
+
+# Cloud cover codes that count as a ceiling: broken, overcast, sky obscured.
+CEILING_COVERS = {"BKN", "OVC", "VV"}
+
+# Fog risk levels, by temperature/dew point spread in Celsius.
+# The data is in whole degrees F, so: high = 0-1 F apart, moderate = 2-3 F apart.
+FOG_HIGH_SPREAD_C = 1
+FOG_MODERATE_SPREAD_C = 2
+
+# How far ahead fog_outlook_rates looks for conditions turning IFR/LIFR.
+FOG_LOOKAHEAD_HOURS = 3
+
+# Categories where fog risk isn't reported, because it's already bad.
+ALREADY_BAD = {"IFR", "LIFR"}
+
+# Flight categories from best to worst. Used to pick the worse of two.
+CATEGORIES = ["VFR", "MVFR", "IFR", "LIFR"]
+
+
+def lowest_ceiling(layers):
+    """The ceiling in feet: the lowest broken, overcast, or obscured layer.
+
+    layers is a list of (cover, height_ft) pairs, e.g. [("SCT", 300), ("OVC", 800)].
+    Returns None if there is no ceiling (clear sky, or only FEW/SCT clouds).
+    """
+    heights = [height for cover, height in layers
+               if cover is not None and cover.strip() in CEILING_COVERS and height is not None]
+    return min(heights) if heights else None
+
+
+def category_from_ceiling(ceiling_ft):
+    """Flight category from the ceiling alone. No ceiling (None) counts as VFR."""
+    if ceiling_ft is None:
+        return "VFR"
+    if ceiling_ft < 500:
+        return "LIFR"
+    if ceiling_ft < 1000:
+        return "IFR"
+    if ceiling_ft <= 3000:
+        return "MVFR"
+    return "VFR"
+
+
+def category_from_visibility(visibility_sm):
+    """Flight category from the visibility alone (statute miles)."""
+    if visibility_sm < 1:
+        return "LIFR"
+    if visibility_sm < 3:
+        return "IFR"
+    if visibility_sm <= 5:
+        return "MVFR"
+    return "VFR"
+
+
+def flight_category(ceiling_ft, visibility_sm):
+    """VFR, MVFR, IFR, or LIFR. The worse of the ceiling and visibility decides.
+
+    If visibility is missing, a bad ceiling is still reported, but a good one
+    returns None: we can't confirm VFR without knowing the visibility.
+    """
+    from_ceiling = category_from_ceiling(ceiling_ft)
+    if visibility_sm is None:
+        return None if from_ceiling == "VFR" else from_ceiling
+    from_visibility = category_from_visibility(visibility_sm)
+    return max(from_ceiling, from_visibility, key=CATEGORIES.index)
+
+
+def below_minimums(ceiling_ft, visibility_sm, min_ceiling_ft, min_visibility_sm):
+    """True if the ceiling or visibility is below the pilot's minimums.
+
+    No ceiling (None) is fine. Exactly at a minimum is fine (it must be *below*).
+    If visibility is missing and the ceiling is fine, returns None (can't tell).
+    """
+    low_ceiling = ceiling_ft is not None and ceiling_ft < min_ceiling_ft
+    if low_ceiling:
+        return True
+    if visibility_sm is None:
+        return None
+    return visibility_sm < min_visibility_sm
+
+
+def wind_over_limit(wind_kt, max_wind_kt):
+    """True if the steady wind is over the pilot's limit. None if wind or limit is missing."""
+    if wind_kt is None or max_wind_kt is None:
+        return None
+    return wind_kt > max_wind_kt
+
+
+def gust_over_limit(gust_kt, max_gust_kt):
+    """True if gusts are over the pilot's limit.
+
+    No gust reported (None) means no gusts, so that's not an issue.
+    """
+    if max_gust_kt is None:
+        return None
+    if gust_kt is None:
+        return False
+    return gust_kt > max_gust_kt
+
+
+def fog_risk(temp_f, dewpoint_f, category):
+    """How likely fog or low cloud is to form: "high", "moderate", or "none".
+
+    Based on how close the temperature is to the dew point (converted to Celsius):
+        under 1 C apart (0-1 F)  -> "high"
+        1 to 2 C apart (2-3 F)   -> "moderate"
+        more                     -> "none"
+    It's a warning about conditions getting worse, so it returns "none" when
+    the report is already IFR or LIFR (the flight category already says so).
+    Returns None if temperature or dew point is missing.
+    """
+    if temp_f is None or dewpoint_f is None:
+        return None
+    if category in ALREADY_BAD:
+        return "none"
+    spread_c = (temp_f - dewpoint_f) * 5 / 9
+    if spread_c < FOG_HIGH_SPREAD_C:
+        return "high"
+    if spread_c < FOG_MODERATE_SPREAD_C:
+        return "moderate"
+    return "none"
+
+
+def fog_outlook_rates(reports, hours=FOG_LOOKAHEAD_HOURS):
+    """From past reports, how often each fog risk level was followed by IFR/LIFR.
+
+    reports is a list of (time, temp_f, dewpoint_f, category), where time is a
+    datetime. For each report that isn't already IFR/LIFR, it works out the fog
+    risk level, then checks whether any report in the next `hours` hours was
+    IFR or LIFR. (Already-bad reports are skipped: they'd make "none" look
+    riskier than it is, since IFR is usually still IFR an hour later.)
+
+    Returns {level: (reports_at_that_level, how_many_turned_IFR_or_LIFR)},
+    e.g. {"high": (1451, 609), "moderate": (...), "none": (...)}.
+    """
+    reports = sorted(reports, key=lambda r: r[0])
+    rates = {"high": (0, 0), "moderate": (0, 0), "none": (0, 0)}
+    for i, (time, temp_f, dewpoint_f, category) in enumerate(reports):
+        level = fog_risk(temp_f, dewpoint_f, category)
+        if level is None or category in ALREADY_BAD:
+            continue
+        window_end = time + timedelta(hours=hours)
+        turned_bad = False
+        for later_time, _, _, later_category in reports[i + 1:]:
+            if later_time > window_end:
+                break
+            if later_category in ALREADY_BAD:
+                turned_bad = True
+                break
+        count, bad = rates[level]
+        rates[level] = (count + 1, bad + turned_bad)
+    return rates
+
+
+def fog_outlook_message(level, rates, hours=FOG_LOOKAHEAD_HOURS):
+    """A plain-English fog warning with the historical chance, or None if no warning.
+
+    e.g. "High fog risk: in past reports like this, conditions turned IFR or
+    LIFR within 3 hours about 42% of the time (1,451 reports)."
+    """
+    if level not in ("high", "moderate"):
+        return None
+    count, bad = rates.get(level, (0, 0))
+    if count == 0:
+        return f"{level.capitalize()} fog risk (no past reports to compare yet)."
+    return (f"{level.capitalize()} fog risk: in past reports like this, conditions "
+            f"turned IFR or LIFR within {hours} hours about {bad / count:.0%} "
+            f"of the time ({count:,} reports).")

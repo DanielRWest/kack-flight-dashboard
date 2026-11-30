@@ -32,6 +32,15 @@ Make small changes I can review, not big rewrites.
   (airports, runways), not in code. The master copy is the hand-edited
   CSV files in reference/ (saved in git); load.py replaces those tables
   from the files on every run. Edit the files, never the tables directly.
+- Rules in rules.py are pure functions (no files or database) that
+  return True (issue), False (no issue), or None (can't tell because
+  data is missing). When data is missing, lean toward safety: never
+  report "fine" or VFR without the values to prove it.
+- Exception: fog_risk returns a level ("high" = 0-1 F spread,
+  "moderate" = 2-3 F, "none"), and only warns when the report isn't
+  already IFR/LIFR. Its historical chance comes from fog_outlook_rates()
+  run on the loaded data, never from hard-coded percentages. Word it as
+  "in past reports like this", not as a forecast.
 - Magnetic variation is stored with WEST as negative. True heading =
   magnetic heading + mag_var_deg.
 - ACK runway headings and the example_student minimums are placeholders
