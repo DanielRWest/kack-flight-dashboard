@@ -12,6 +12,7 @@ from rules import (
     category_from_ceiling,
     category_from_visibility,
     crosswind_over_limit,
+    describe_age,
     flight_category,
     fog_outlook_message,
     fog_outlook_rates,
@@ -19,6 +20,7 @@ from rules import (
     gust_over_limit,
     lowest_ceiling,
     magnetic_to_true,
+    report_is_late,
     wind_components,
     wind_over_limit,
 )
@@ -201,3 +203,22 @@ def test_crosswind_calm_variable_and_missing():
     assert crosswind_over_limit(90, None, None, ACK_RUNWAYS_TRUE, 8) is None  # wind missing
     assert crosswind_over_limit(90, 10, None, ACK_RUNWAYS_TRUE, None) is None # no limit set
     assert crosswind_over_limit(90, 10, None, [], 8) is None                  # no runways
+
+
+def test_report_is_late():
+    now = datetime(2026, 11, 29, 15, 0)
+    assert report_is_late(now - timedelta(minutes=10), now) is False
+    assert report_is_late(now - timedelta(minutes=75), now) is False  # exactly 75 is OK
+    assert report_is_late(now - timedelta(minutes=76), now) is True
+    assert report_is_late(now - timedelta(days=2), now) is True
+    assert report_is_late(None, now) is True  # no reports at all
+
+
+def test_describe_age():
+    assert describe_age(timedelta(seconds=30)) == "just now"
+    assert describe_age(timedelta(minutes=1)) == "1 minute"
+    assert describe_age(timedelta(minutes=12)) == "12 minutes"
+    assert describe_age(timedelta(minutes=119)) == "119 minutes"
+    assert describe_age(timedelta(hours=3)) == "3 hours"
+    assert describe_age(timedelta(hours=47)) == "47 hours"
+    assert describe_age(timedelta(days=2, hours=5)) == "2 days"

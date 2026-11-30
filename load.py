@@ -109,6 +109,15 @@ CREATE TABLE IF NOT EXISTS issues (
 )
 """
 
+# When update.py last asked IEM for new reports, so it doesn't ask too often.
+CREATE_UPDATE_LOG = """
+CREATE TABLE IF NOT EXISTS update_log (
+    station     TEXT PRIMARY KEY,
+    checked_at  TEXT NOT NULL,   -- UTC, e.g. "2026-11-29 15:04"
+    result      TEXT NOT NULL    -- what happened, e.g. "added 12 reports"
+)
+"""
+
 # For each reference table: its columns (in order), which are numbers, and
 # which are yes/no flags. Anything else is text.
 REFERENCE_TABLES = {
@@ -151,7 +160,7 @@ def to_flag(text):
 def create_tables(conn):
     """Create the database tables if they don't exist yet."""
     for sql in (CREATE_METARS, CREATE_AIRPORTS, CREATE_RUNWAYS, CREATE_MINIMUMS,
-                CREATE_CONDITIONS, CREATE_ISSUES):
+                CREATE_CONDITIONS, CREATE_ISSUES, CREATE_UPDATE_LOG):
         conn.execute(sql)
 
 
@@ -191,25 +200,30 @@ def load_reference(conn, folder=REFERENCE_DIR):
     return counts
 
 
-def load_csv(conn, path):
-    """Load every report in a CSV file. Returns (added, skipped).
+def load_rows(conn, rows):
+    """Add reports to the metars table. Returns (added, skipped).
 
-    "skipped" counts reports whose station + time is already in the database,
-    either from an earlier run or a duplicate line in the same file. The first
-    one wins.
+    rows are dicts of CSV columns, e.g. from csv.DictReader. "skipped" counts
+    reports whose station + time is already in the database, either from an
+    earlier run or a duplicate line in the same batch. The first one wins.
     """
     placeholders = ", ".join("?" for _ in COLUMNS)
     sql = f"INSERT OR IGNORE INTO metars ({', '.join(COLUMNS)}) VALUES ({placeholders})"
     added = skipped = 0
-    with open(path, newline="") as f:
-        for row in csv.DictReader(f):
-            cursor = conn.execute(sql, row_to_record(row))
-            if cursor.rowcount == 1:
-                added += 1
-            else:
-                skipped += 1
+    for row in rows:
+        cursor = conn.execute(sql, row_to_record(row))
+        if cursor.rowcount == 1:
+            added += 1
+        else:
+            skipped += 1
     conn.commit()
     return added, skipped
+
+
+def load_csv(conn, path):
+    """Load every report in a CSV file. Returns (added, skipped); see load_rows."""
+    with open(path, newline="") as f:
+        return load_rows(conn, csv.DictReader(f))
 
 
 def main(station=DEFAULT_STATION, db_path=DB_PATH, reference_dir=REFERENCE_DIR):

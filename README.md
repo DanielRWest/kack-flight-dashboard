@@ -44,8 +44,8 @@ copy and paste these commands one at a time.
    Your prompt should now start with `(.venv)`. Do this step again each
    time you open a new terminal to work on the project.
 
-3. Install the packages the project needs (currently just pytest, for the
-   tests):
+3. Install the packages the project needs (pytest for the tests, Streamlit
+   for the dashboard, and the packages they rely on):
 
    ```
    pip install -r requirements.txt
@@ -200,6 +200,33 @@ Reports with no issues at all:
 sqlite3 -header -column data/weather.db "SELECT COUNT(*) AS all_clear FROM conditions c WHERE NOT EXISTS (SELECT 1 FROM issues i WHERE i.station = c.station AND i.valid = c.valid);"
 ```
 
+## Keep the data up to date
+
+```
+python update.py ACK
+```
+
+This asks IEM for any reports newer than the ones in the database, adds
+them, and re-runs the rules, so you don't need to re-download the CSV by
+hand. It prints how old the latest report is, and warns if it's more than
+75 minutes old (the station normally reports every hour):
+
+```
+Checked IEM: added 57 new ACK reports.
+Latest ACK report: 2026-11-30 01:53 UTC (36 minutes ago).
+Re-ran the rules on 14,321 reports using example_student's minimums.
+```
+
+Notes:
+
+- It checks IEM at most once every 10 minutes. `python update.py ACK --force`
+  checks right away, but IEM limits how quickly you can download; if it says
+  "too many requests", wait a few minutes.
+- If the download fails (no internet, IEM down), your data is left as it
+  was and the message says what went wrong.
+- After this, the database is the main copy of the data. `data/ACK_metar.csv`
+  is just the original download (and `summarize.py` still reads it).
+
 ## Run the tests
 
 ```
@@ -207,7 +234,7 @@ pytest
 ```
 
 The tests use a tiny made-up CSV, so they work even before you download any
-data. If everything is working, the last line says `57 passed`.
+data. If everything is working, the last line says `69 passed`.
 
 ## Project layout
 
@@ -217,10 +244,12 @@ load.py                 loads the CSV and reference files into the SQLite databa
 reference/              airports, runways, and pilot minimums (hand-edited, in git)
 rules.py                issue rules (flight category, minimums, wind, gusts, crosswind, fog risk)
 flag.py                 runs the rules on every report; fills the conditions and issues tables
+update.py               fetches new reports from IEM, adds them, and re-runs the rules
 tests/test_summarize.py tests for summarize.py
 tests/test_load.py      tests for load.py
 tests/test_rules.py     tests for rules.py
 tests/test_flag.py      tests for flag.py
+tests/test_update.py    tests for update.py (uses a fake IEM, no internet needed)
 requirements.txt        packages to install
 pytest.ini              pytest settings
 data/                   downloaded CSV files and weather.db (not stored in git)

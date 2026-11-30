@@ -15,6 +15,8 @@ Make small changes I can review, not big rewrites.
 - Activate venv: source .venv/bin/activate
 - Run tests: pytest
 - Load the CSV into the database (data/weather.db): python load.py ACK
+- Fetch new reports from IEM, add them, re-run the rules: python update.py ACK
+  (--force skips the 10-minute wait; IEM may answer "too many requests")
 - Run the rules and save conditions + issues: python flag.py ACK
   (add a minimums name if there's more than one set, e.g. example_student)
 - Print a weather summary: python summarize.py ACK
@@ -49,6 +51,11 @@ Make small changes I can review, not big rewrites.
   left blank in minimums skips that check. Re-running replaces the
   results for that station and pilot. Table definitions live in
   load.py's create_tables().
+- The database (data/weather.db) is the main copy of the weather data;
+  update.py keeps it current from IEM. Don't ask IEM more than once
+  every 10 minutes, and never send anything identifying in requests.
+  If a download fails, leave the data untouched and say why.
+- Tests never use the internet: pass a fake fetch function instead.
 - Magnetic variation is stored with WEST as negative. True heading =
   magnetic heading + mag_var_deg.
 - Crosswind: METAR wind directions are TRUE, so always convert runway

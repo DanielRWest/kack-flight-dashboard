@@ -241,3 +241,31 @@ def crosswind_over_limit(wind_dir_true, wind_kt, gust_kt, runways, max_crosswind
         return speed > max_crosswind_kt
     _, _, crosswind = best_runway(wind_dir_true, speed, runways)
     return crosswind > max_crosswind_kt
+
+
+# The station sends a routine report every hour, so anything older than this is late.
+LATE_REPORT_MINUTES = 75
+
+
+def report_is_late(newest_report_time, now, max_minutes=LATE_REPORT_MINUTES):
+    """True if the newest report is more than max_minutes old (or there is none).
+
+    Both times are UTC datetimes. A late report means the conditions shown may
+    no longer be current, e.g. the station stopped sending or updates failed.
+    """
+    if newest_report_time is None:
+        return True
+    return now - newest_report_time > timedelta(minutes=max_minutes)
+
+
+def describe_age(age):
+    """Turn a timedelta into plain words: "just now", "12 minutes", "3 hours", "2 days"."""
+    minutes = int(age.total_seconds() // 60)
+    if minutes < 1:
+        return "just now"
+    if minutes < 120:
+        return f"{minutes} minute{'s' if minutes != 1 else ''}"
+    hours = minutes // 60
+    if hours < 48:
+        return f"{hours} hours"
+    return f"{hours // 24} days"
