@@ -5,6 +5,58 @@ One entry per work session. Claude Code adds entries when I run `/log`.
 
 ---
 
+## Session 4: Live TAFs, dashboard redesign, limits editor, day/night
+
+Started Phase 3's live-weather stretch item, then focused on making the dashboard easier to use. The flight planner was started but put back on the to-do list.
+
+### Built
+| Step | What I did | Result |
+| --- | --- | --- |
+| TAFs | `taf.py` downloads aviationweather.gov TAFs into a new `tafs` table (one row per TAF, kept for future accuracy checks) and reads the forecast for any time; TEMPO/PROB/BECMG are separate possibilities and the worst counts | Commit 879647b |
+| Forecast on dashboard | Forecast table, raw TAF, expired warning; downloads automatically at most every 10 minutes, failed tries included | Commit 879647b (later moved under the latest report) |
+| Trace rain | `to_number("T")` counts trace (under 0.01 in) as 0 instead of crashing; ticked two to-do items that were already done | Commit 23510fb |
+| Dashboard redesign | ACK picker in the heading, Refresh button in the status bar, at-a-glance wind/visibility/ceiling/temp, plain-English weather, local time next to UTC (time zone in `airports.csv`), colored category badge and table tints, slate-blue accent, Settings tab | Commit 5d243c6 |
+| Limits editor | Settings tab form saves a pilot's limits to `reference/minimums.csv`, rejects likely typos, then re-runs the rules | Commit c5e3923 |
+| Day/night | Sun position worked out for each report; the night visibility limit applies from the end of evening civil twilight to the start of morning civil twilight (FAA definition) | Commit 6c884ef |
+
+Tests: 93 → 175, all passing.
+
+### Problems and fixes
+| Problem | Cause | Fix | Lesson |
+| --- | --- | --- | --- |
+| First TAF download failed (HTTP 504) | aviationweather.gov timed out | Plain-English message, saved data untouched | Free services fail sometimes; plan for it |
+| I wanted TAFs saved without a new table | The only place was `metars`, where forecasts would be treated as real weather (verdict, IFR stats) | One small `tafs` table | Keep forecasts and observations apart |
+| Dashboard said the last report was 6 hours old | The Nantucket station stopped reporting at 10:53 UTC; a second source (aviationweather.gov) showed the same | Nothing to fix: the verdict correctly said UNKNOWN | Check a second source before blaming the code |
+| Dashboard would retry a down website on every click | Only successful downloads counted toward the 10-minute wait | Failed attempts count too | A page that reloads on every click can overload a server |
+| Streamlit's red accent looked like an IFR warning | Default theme color | Slate-blue accent, contrast checked | Colors carry meaning |
+| MVFR text on full blue failed the readability check (4.26:1) | Bright blue is too light for small text | Tinted table cells; full color only behind the large badge | Change how a color is used, not the checked colors |
+| Coloring 23,000 issue rows added about 1 second to every click | Styling every cell is slow | Colors only when 2,000 rows or fewer, with a note | Measure before adding polish |
+| Colored table ignored the date format | A styled table shows its own text | Format the date as part of the styling | Check how tools combine features |
+| ImportError after an update | The running dashboard kept an old copy of `dashboard.py` | Restarted it | Restart after changing helper files |
+| Limits list would show a 1.5 mi limit as "2 mi" | Claude rounded every limit | Kept fractions, added a test | Rounding can misstate a safety limit |
+| A test claimed to check colors but couldn't see them | The test tool only sees the data, not the styling | Removed the test | A test shouldn't claim more than it checks |
+| Naval Observatory sun-times service didn't answer | Service unreachable | Used sunrise-sunset.org | Have a second source |
+| Saved limits had day 5 mi / night 3 mi | Day and night swapped | Claude flagged it; I fixed it in Settings (3 day / 5 night) | Read limits back after saving |
+
+### How AI was used and checked
+- **Claude Code wrote** `taf.py`, the dashboard changes, the limits editor, the day/night rules, and all the tests. It explained each plan before changing files.
+- **I made the choices:** worst case for TEMPO/PROB, one TAF table, trace = 0, the civil-twilight definition of night, the layout (forecast under the report, airport picker in the heading, Settings tab on the right), and putting the flight planner off.
+- **TAF check:** Claude compared each forecast period with the raw TAF by hand; all 6 matched, including an exact-boundary MVFR (3 mi, 1,000 ft).
+- **At-a-glance check:** the new numbers matched the raw METAR (`14012KT 9SM -RA OVC070 12/11` → 140° at 12 kt, 9 mi, 7,000 ft, 53/51°F, light rain).
+- **Day/night check:**
+  - At each published civil-twilight time on two dates, the formula puts the sun at -6.0°, to within about 10 seconds.
+  - Issue counts were identical before and after (23,120) with equal day and night limits.
+  - Night share runs from 32% (June) to 58% (December).
+  - With 3/5 limits, 395 night reports at 3–5 mi are now flagged.
+- **Safety in tests:**
+  - Tests never use the internet (fake downloads).
+  - Tests never touch the real reference files (`KACK_REFERENCE` points to a temporary copy); the real `minimums.csv` was confirmed unchanged.
+  - A test confirms Refresh forces a download only once.
+- **Visual check:** Claude can't see the page, so I sent screenshots. That caught the arrow squeezed against "ACK" and a misleading "↑" before the report age.
+- **Claude's slip:** it once ran the dashboard script outside Streamlit by accident. Harmless (a normal rate-limited weather check), but it switched to the test tool afterwards.
+
+---
+
 ## Session 3: Phase 2 finished, dashboard built
 
 Finished every Phase 2 item, then built the Phase 3 dashboard: auto-updating data, a go/no-go status card, and a History tab.
@@ -188,6 +240,13 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 | TAF | Terminal Aerodrome Forecast: the airport weather forecast (METARs are observations) |
 | HTTP 429 | A website's way of saying "too many requests, slow down" |
 | Streamlit | A Python tool that turns a script into a web page you open in your browser |
+| TEMPO / PROB / BECMG | TAF "maybe" sections: temporary conditions, a % chance, or a gradual change |
+| Trace (T) | Rain or ice too small to measure (under 0.01 in) |
+| Civil twilight | Sun up to 6° below the horizon; the FAA counts night from the end of evening civil twilight |
+| Time zone (IANA name) | A name like America/New_York that includes daylight saving rules |
+| Contrast ratio | How readable text is on a color; 4.5:1 for small text, 3:1 for large |
+| Atomic write | Save to a temporary file, then swap it in, so a crash can't leave a half-written file |
+| Session state | Streamlit's memory between clicks (e.g. which airport and pilot are chosen) |
 
 ## Demo-day talking points
 - **Problem:** As a student pilot on Nantucket I check weather before every flight; this dashboard turns raw reports into clear go/no-go flags. A planning aid, not an official briefing.
