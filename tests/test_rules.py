@@ -26,6 +26,7 @@ from rules import (
     visibility_minimum,
     wind_components,
     wind_over_limit,
+    wind_sector,
 )
 
 
@@ -140,6 +141,43 @@ def test_fog_outlook_message():
     assert fog_outlook_message(None, rates) is None
     assert fog_outlook_message("moderate", {"moderate": (0, 0)}) == (
         "Moderate fog risk (no past reports to compare yet).")
+
+
+def test_wind_sector():
+    assert wind_sector(0, 10) == "north" and wind_sector(360, 10) == "north"
+    assert wind_sector(44, 10) == "north" and wind_sector(45, 10) == "east"  # edges
+    assert wind_sector(90, 10) == "east"
+    assert wind_sector(180, 10) == "south"
+    assert wind_sector(270, 10) == "west" and wind_sector(314, 10) == "west"
+    assert wind_sector(0, 0) == "calm"
+    assert wind_sector(None, 5) == "variable"
+    assert wind_sector(180, None) is None
+
+
+def test_fog_outlook_rates_by_wind():
+    t = datetime(2026, 1, 1, 0, 0)
+    reports = [
+        (t, 60, 60, "VFR", "east"),                        # high, east; IFR next hour
+        (t + timedelta(hours=1), 60, 60, "IFR", "east"),   # already IFR -> skipped
+        (t + timedelta(hours=10), 60, 60, "VFR", "west"),  # high, west; nothing after
+        (t + timedelta(hours=20), 60, 60, "VFR", None),    # high, wind missing: overall only
+    ]
+    rates = fog_outlook_rates(reports)
+    assert rates["high"] == (3, 1)
+    assert rates[("high", "east")] == (1, 1)
+    assert rates[("high", "west")] == (1, 0)
+    assert ("high", None) not in rates
+
+
+def test_fog_outlook_message_uses_the_wind_when_there_are_enough_reports():
+    rates = {"high": (1451, 609), ("high", "east"): (300, 180), ("high", "west"): (20, 1)}
+    assert fog_outlook_message("high", rates, "east") == (
+        "High fog risk with an east wind: in past reports like this, conditions turned IFR "
+        "or LIFR within 3 hours about 60% of the time (300 reports).")
+    # Only 20 west-wind reports: too few, so the overall chance is used.
+    assert fog_outlook_message("high", rates, "west") == fog_outlook_message("high", rates)
+    # A wind with no past reports at all: the overall chance.
+    assert fog_outlook_message("high", rates, "calm") == fog_outlook_message("high", rates)
 
 
 # ACK runways converted to TRUE headings with -14.5 variation.

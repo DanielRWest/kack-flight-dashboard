@@ -26,6 +26,10 @@ FOG_MODERATE_SPREAD_C = 2
 # How far ahead fog_outlook_rates looks for conditions turning IFR/LIFR.
 FOG_LOOKAHEAD_HOURS = 3
 
+# A wind-specific fog chance is only used when at least this many past reports
+# match; smaller groups give misleading percentages, so the overall one is used.
+FOG_MIN_WIND_REPORTS = 50
+
 # Categories where fog risk isn't reported, because it's already bad.
 ALREADY_BAD = {"IFR", "LIFR"}
 
@@ -137,49 +141,80 @@ def fog_risk(temp_f, dewpoint_f, category):
     return "none"
 
 
+def wind_sector(direction, speed):
+    """Which way the wind is from, in quarters: "north" (315-045 true), "east"
+    (045-135), "south" (135-225), "west" (225-315), or "calm" / "variable".
+    None if the wind speed is missing."""
+    if speed is None:
+        return None
+    if speed == 0:
+        return "calm"
+    if direction is None:
+        return "variable"
+    return ["north", "east", "south", "west"][int(((direction + 45) % 360) // 90)]
+
+
 def fog_outlook_rates(reports, hours=FOG_LOOKAHEAD_HOURS):
     """From past reports, how often each fog risk level was followed by IFR/LIFR.
 
-    reports is a list of (time, temp_f, dewpoint_f, category), where time is a
-    datetime. For each report that isn't already IFR/LIFR, it works out the fog
-    risk level, then checks whether any report in the next `hours` hours was
-    IFR or LIFR. (Already-bad reports are skipped: they'd make "none" look
-    riskier than it is, since IFR is usually still IFR an hour later.)
+    reports is a list of (time, temp_f, dewpoint_f, category), or with a fifth
+    value, the wind sector (see wind_sector). time is a datetime. For each
+    report that isn't already IFR/LIFR, it works out the fog risk level, then
+    checks whether any report in the next `hours` hours was IFR or LIFR.
+    (Already-bad reports are skipped: they'd make "none" look riskier than it
+    is, since IFR is usually still IFR an hour later.)
 
     Returns {level: (reports_at_that_level, how_many_turned_IFR_or_LIFR)},
-    e.g. {"high": (1451, 609), "moderate": (...), "none": (...)}.
+    e.g. {"high": (1451, 609), ...}, plus {(level, sector): (...)} for each
+    wind sector seen, e.g. {("moderate", "east"): (307, 120)}.
     """
     reports = sorted(reports, key=lambda r: r[0])
     rates = {"high": (0, 0), "moderate": (0, 0), "none": (0, 0)}
-    for i, (time, temp_f, dewpoint_f, category) in enumerate(reports):
+    for i, (time, temp_f, dewpoint_f, category, *wind) in enumerate(reports):
         level = fog_risk(temp_f, dewpoint_f, category)
         if level is None or category in ALREADY_BAD:
             continue
         window_end = time + timedelta(hours=hours)
         turned_bad = False
-        for later_time, _, _, later_category in reports[i + 1:]:
+        for later_time, _, _, later_category, *_ in reports[i + 1:]:
             if later_time > window_end:
                 break
             if later_category in ALREADY_BAD:
                 turned_bad = True
                 break
-        count, bad = rates[level]
-        rates[level] = (count + 1, bad + turned_bad)
+        for key in [level] + ([(level, wind[0])] if wind and wind[0] else []):
+            count, bad = rates.get(key, (0, 0))
+            rates[key] = (count + 1, bad + turned_bad)
     return rates
 
 
-def fog_outlook_message(level, rates, hours=FOG_LOOKAHEAD_HOURS):
+# How each wind sector reads in a sentence ("with an east wind").
+WIND_PHRASES = {"north": "a north wind", "east": "an east wind", "south": "a south wind",
+                "west": "a west wind", "calm": "calm wind", "variable": "variable wind"}
+
+
+def fog_outlook_message(level, rates, sector=None, hours=FOG_LOOKAHEAD_HOURS,
+                        min_wind_reports=FOG_MIN_WIND_REPORTS):
     """A plain-English fog warning with the historical chance, or None if no warning.
 
-    e.g. "High fog risk: in past reports like this, conditions turned IFR or
-    LIFR within 3 hours about 42% of the time (1,451 reports)."
+    With the wind sector, the chance comes from past reports with the same
+    fog risk level and wind, if there are at least min_wind_reports of them;
+    otherwise from all past reports at that level. e.g.
+    "High fog risk with an east wind: in past reports like this, conditions
+    turned IFR or LIFR within 3 hours about 55% of the time (412 reports)."
     """
     if level not in ("high", "moderate"):
         return None
-    count, bad = rates.get(level, (0, 0))
+    name = f"{level.capitalize()} fog risk"
+    by_wind = rates.get((level, sector), (0, 0)) if sector else (0, 0)
+    if by_wind[0] >= min_wind_reports:
+        count, bad = by_wind
+        name += f" with {WIND_PHRASES[sector]}"
+    else:
+        count, bad = rates.get(level, (0, 0))
     if count == 0:
-        return f"{level.capitalize()} fog risk (no past reports to compare yet)."
-    return (f"{level.capitalize()} fog risk: in past reports like this, conditions "
+        return f"{name} (no past reports to compare yet)."
+    return (f"{name}: in past reports like this, conditions "
             f"turned IFR or LIFR within {hours} hours about {bad / count:.0%} "
             f"of the time ({count:,} reports).")
 

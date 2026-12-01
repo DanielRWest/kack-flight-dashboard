@@ -33,6 +33,7 @@ from rules import (
     magnetic_to_true,
     visibility_minimum,
     wind_over_limit,
+    wind_sector,
 )
 from summarize import DEFAULT_STATION, normalize_station
 
@@ -130,7 +131,7 @@ def evaluate_report(report, limits, runways_true, fog_rates, location=(None, Non
 
     # Fog risk, with the historical chance from this station's past reports.
     level = fog_risk(report["tmpf"], report["dwpf"], category)
-    message = fog_outlook_message(level, fog_rates)
+    message = fog_outlook_message(level, fog_rates, wind_sector(direction, wind))
     if message:
         issues.append(("fog_risk", message))
 
@@ -201,7 +202,8 @@ def flag_reports(conn, station, pilot=None):
         "SELECT * FROM metars WHERE station = ? ORDER BY valid", (station,))]
 
     # Fog history needs every report's category first.
-    history = [(datetime.fromisoformat(r["valid"]), r["tmpf"], r["dwpf"], report_category(r)[1])
+    history = [(datetime.fromisoformat(r["valid"]), r["tmpf"], r["dwpf"], report_category(r)[1],
+                wind_sector(r["drct"], r["sknt"]))
                for r in reports]
     fog_rates = fog_outlook_rates(history)
 

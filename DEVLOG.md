@@ -192,7 +192,7 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 - [ ] Month and season breakdown (monthly flight category shares are now on the dashboard; seasons and wind/visibility still to do) (Winter = Dec to Feb, Spring = Mar to May, Summer = Jun to Aug, Fall = Sep to Nov): reports, IFR %, avg/max wind, visibility, for each month and season.
 - [ ] Compare like with like: the data now has two falls (2025 and 2026) but one of every other season, so show each year separately or use averages, not raw counts.
 - [ ] Have `summarize.py` read from the database instead of the CSV, so both tools use the same (de-duplicated) data.
-- [ ] Fog trend rule: warn when the temperature/dew point spread is *shrinking* over several reports (e.g. 6 F to 2 F in two hours). Likely a better early warning than a single report's spread.
+- [x] Fog trend rule: tested on the data and **not built**: at the same current spread, a falling spread barely changed the chance of IFR within 3 hours (4-6 F spread: 9-12% falling vs 10% steady). Wind direction mattered much more (2-3 F spread: 39% with east wind vs 15% west, 9% calm), so the fog risk chance now matches the wind direction instead.
 - [ ] Missing-hours check: account for gaps in the breakdown. 153 of 10,872 hourly reports are missing (1.4%), including a 4-day gap (2026-11-06 14:53 to 2026-11-10 16:54 UTC) and a 14-hour gap (2026-02-17 22:53 to 2026-02-18 12:53 UTC). Use percentages rather than raw counts, and flag months with big gaps.
 
 **Data and app**

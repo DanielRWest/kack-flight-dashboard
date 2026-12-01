@@ -104,6 +104,15 @@ def test_fog_warning_uses_historical_rates():
     assert "about 42% of the time" in dict(issues)["fog_risk"]
 
 
+def test_fog_warning_matches_the_reports_wind():
+    rates = {**FOG_RATES, ("high", "east"): (200, 120), ("high", "west"): (200, 20)}
+    _, east = evaluate_report(make_report(tmpf=50.0, dwpf=50.0, drct=90.0), LIMITS, RUNWAYS_TRUE, rates)
+    _, west = evaluate_report(make_report(tmpf=50.0, dwpf=50.0, drct=270.0), LIMITS, RUNWAYS_TRUE, rates)
+    assert dict(east)["fog_risk"].startswith("High fog risk with an east wind:")
+    assert "about 60% of the time (200 reports)" in dict(east)["fog_risk"]
+    assert "about 10% of the time (200 reports)" in dict(west)["fog_risk"]
+
+
 def test_missing_visibility_is_reported_not_ignored():
     conditions, issues = evaluate_report(make_report(vsby=None), LIMITS, RUNWAYS_TRUE, FOG_RATES)
     reasons = dict(issues)

@@ -47,7 +47,11 @@ Make small changes I can review, not big rewrites.
   "moderate" = 2-3 F, "none"), and only warns when the report isn't
   already IFR/LIFR. Its historical chance comes from fog_outlook_rates()
   run on the loaded data, never from hard-coded percentages. Word it as
-  "in past reports like this", not as a forecast.
+  "in past reports like this", not as a forecast. The chance matches the
+  report's wind sector (rules.wind_sector: north/east/south/west/calm/
+  variable) when at least FOG_MIN_WIND_REPORTS (50) past reports match,
+  otherwise it uses all reports at that level. A falling-spread trend
+  rule was tested and didn't help at ACK, so it wasn't built.
 - flag.py fills two tables: conditions (one row per report, VFR
   included) and issues (one row per problem, with a plain-English
   reason). Missing weather data is an issue ("Can't check ..."); a limit
