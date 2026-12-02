@@ -5,6 +5,40 @@ One entry per work session. Claude Code adds entries when I run `/log`.
 
 ---
 
+## Session 5: Fog trend tested, wind-aware fog risk
+
+Took the fog trend rule from the to-do list, tested it on the data first, and built something better instead.
+
+### Built
+| Step | What I did | Result |
+| --- | --- | --- |
+| Fog trend test | Checked whether a *falling* temperature/dew point spread predicts IFR better than the current spread alone (2- and 3-hour look-back) | Barely: at a 4–6°F spread, 9–12% falling vs 10% steady. Not built |
+| Wind-aware fog risk | The fog warning's "in past reports like this" chance now matches the wind direction (north/east/south/west/calm/variable), from the data, with at least 50 matching reports or it uses the overall chance | Commit 7ec5417. Moderate risk: 40% with east wind vs 15% west, 9% calm |
+| Placeholder note | The note under the status card now says to change limits in the Settings tab instead of editing the file | Commit 878ba29 |
+
+Tests: 175 → 179, all passing.
+
+### Problems and fixes
+| Problem | Cause | Fix | Lesson |
+| --- | --- | --- | --- |
+| The to-do note expected a shrinking spread to be "a better early warning" | It mostly suits radiation fog (still, clear nights); Nantucket's fog seems to come with the wind instead | Tested before building; built a wind-aware chance instead | Test an idea on the data before building it |
+| Claude guessed south wind would be riskiest | A guess about sea fog | The data said east (40%) and calm was lowest (9%) | Check the explanation too, not just the idea |
+| Total issues changed (gust and crosswind +1 each) when only the fog wording should have | Two new reports had arrived; one had 21 kt gusts | Traced every change: fog warnings the same (3,336), minimums −49 from my corrected 3 mi day limit, +1/+1 from the new report | Explain every number that moves |
+| The placeholder note told me to edit the file | Limits are now changed in the Settings tab | Reworded it, kept the warning | Update instructions when the way of doing things changes |
+| `example_student`'s notes were cleared in `minimums.csv`, which turns off the placeholder warning while the limits are still examples | Edited in the Settings tab | Claude flagged it; I chose to keep the change and committed it with this log | A warning that hides itself needs careful handling |
+
+### How AI was used and checked
+- **Claude Code wrote** two read-only analysis scripts, the wind-aware fog rule, and the tests. It showed me the numbers before building anything.
+- **I made the choices:** wind-aware fog risk instead of the trend rule, rewording the placeholder note instead of removing it, and keeping the cleared notes.
+- **Checks:**
+  - The fog warning count was unchanged (3,336); only the wording changed.
+  - Every other count change was traced to a cause.
+  - Small groups (under 50 reports) fall back to the overall chance, so no percentage comes from a handful of reports.
+  - Tests cover the wind quarters and their edges.
+- **Caveat:** this is 15 months from one station. It's a pattern, not a forecast, and the warning still says "in past reports like this".
+
+---
+
 ## Session 4: Live TAFs, dashboard redesign, limits editor, day/night
 
 Started Phase 3's live-weather stretch item, then focused on making the dashboard easier to use. The flight planner was started but put back on the to-do list.
@@ -247,6 +281,9 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 | Contrast ratio | How readable text is on a color; 4.5:1 for small text, 3:1 for large |
 | Atomic write | Save to a temporary file, then swap it in, so a crash can't leave a half-written file |
 | Session state | Streamlit's memory between clicks (e.g. which airport and pilot are chosen) |
+| Radiation fog | Fog that forms on still, clear nights as the ground cools the air |
+| Advection fog | Fog that forms when moist air blows over colder water or land |
+| Sample size | How many reports a percentage is based on; small groups give unreliable percentages |
 
 ## Demo-day talking points
 - **Problem:** As a student pilot on Nantucket I check weather before every flight; this dashboard turns raw reports into clear go/no-go flags. A planning aid, not an official briefing.
