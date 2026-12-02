@@ -161,7 +161,7 @@ def test_page_shows_banner_and_go(tmp_path, monkeypatch):
     assert "Planning aid only, not an official weather briefing" in text
     assert "✅ GO" in verdict_text(app)
     assert "KACK TEST REPORT" in text
-    assert "placeholder set of limits" in text
+    assert "placeholder set of limits, not real ones. Change them in the Settings tab." in text
     assert "runway headings are approximate" in text
 
 

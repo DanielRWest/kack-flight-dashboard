@@ -229,7 +229,7 @@ with latest_tab:
 
     if limits_are_placeholder(conn, pilot):
         st.caption(f"**{pilot}** is a placeholder set of limits, not real ones. "
-                   "Edit reference/minimums.csv and run load.py.")
+                   "Change them in the Settings tab.")
     if runways_are_approximate(conn, station):
         st.caption(f"{station} runway headings are approximate, so crosswind is approximate too. "
                    "Edit reference/runways.csv and run load.py.")
