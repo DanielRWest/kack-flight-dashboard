@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pandas as pd
 
-from load import LIMIT_NAMES
+from load import LIMITS
 from rules import describe_age, report_is_late
 from taf import change_times, describe_weather, forecast_at, worst_category
 
@@ -231,7 +231,7 @@ def needs_flagging(conn, station, pilot):
 def checks_turned_off(limits):
     """Names of the limits left blank, so those checks are skipped, e.g. ["Highest gust"].
     The ceiling and visibility check needs both a ceiling and a day visibility."""
-    return [label for column, label in LIMIT_NAMES.items() if limits.get(column) is None]
+    return [label for column, (label, _, _, _) in LIMITS.items() if limits.get(column) is None]
 
 
 def limits_are_placeholder(conn, pilot):

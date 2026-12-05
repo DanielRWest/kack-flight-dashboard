@@ -6,6 +6,8 @@ from pathlib import Path
 import pytest
 
 from load import (
+    LIMITS,
+    REFERENCE_TABLES,
     create_tables,
     limit_problems,
     load_csv,
@@ -244,3 +246,13 @@ def test_bad_limits_change_nothing(tmp_path):
         save_minimums("nobody", GOOD_LIMITS, tmp_path)
     assert path.read_text() == MINIMUMS_CSV
     assert not (tmp_path / "minimums.csv.tmp").exists()
+
+
+def test_limits_have_a_name_and_a_sensible_range():
+    for column, (label, low, high, unit) in LIMITS.items():
+        assert label and unit, column
+        assert low < high, column
+
+
+def test_limits_match_the_reference_table():
+    assert set(LIMITS) == REFERENCE_TABLES["minimums"]["numbers"]

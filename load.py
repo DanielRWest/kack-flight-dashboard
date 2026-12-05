@@ -234,24 +234,15 @@ def load_reference(conn, folder=REFERENCE_DIR):
     return counts
 
 
-# Sensible ranges for each pilot limit: (lowest, highest, unit). Anything outside
+# Sensible ranges for each pilot limit: (name, lowest, highest, unit). Anything outside
 # is almost certainly a typo (e.g. 30000 for a 3000 ft ceiling), so it isn't saved.
-LIMIT_RANGES = {
-    "ceiling_ft": (100, 20000, "ft"),
-    "vis_day_sm": (0.25, 10, "mi"),
-    "vis_night_sm": (0.25, 10, "mi"),
-    "max_wind_kt": (1, 60, "kt"),
-    "max_gust_kt": (1, 60, "kt"),
-    "max_crosswind_kt": (1, 60, "kt"),
-}
-
-LIMIT_NAMES = {
-    "ceiling_ft": "Lowest ceiling",
-    "vis_day_sm": "Lowest visibility (day)",
-    "vis_night_sm": "Lowest visibility (night)",
-    "max_wind_kt": "Highest wind",
-    "max_gust_kt": "Highest gust",
-    "max_crosswind_kt": "Highest crosswind",
+LIMITS = {
+    "ceiling_ft": ("Lowest ceiling", 100, 20000, "ft"),
+    "vis_day_sm": ("Lowest visibility (day)", 0.25, 10, "mi"),
+    "vis_night_sm": ("Lowest visibility (night)", 0.25, 10, "mi"),
+    "max_wind_kt": ("Highest wind", 1, 60, "kt"),
+    "max_gust_kt": ("Highest gust", 1, 60, "kt"),
+    "max_crosswind_kt": ("Highest crosswind", 1, 60, "kt"),
 }
 
 
@@ -262,10 +253,10 @@ def limit_problems(values):
     means that check is skipped. Returns [] if everything makes sense.
     """
     problems = []
-    for column, (low, high, unit) in LIMIT_RANGES.items():
+    for column, (label, low, high, unit) in LIMITS.items():
         value = values.get(column)
         if value is not None and not low <= value <= high:
-            problems.append(f"{LIMIT_NAMES[column]} must be between {low:g} and {high:,g} {unit} "
+            problems.append(f"{label} must be between {low:g} and {high:,g} {unit} "
                             f"(it was {value:,g})")
     return problems
 
