@@ -20,6 +20,8 @@ Make small changes I can review, not big rewrites.
   (--force skips the 10-minute wait; IEM may answer "too many requests")
 - Download and save the TAF forecast, then print it: python taf.py ACK
   (--force skips the 10-minute wait)
+- Download and save NOAA's K-index (space weather): python kp.py
+  (no station: Kp is planet-wide; --force skips the 10-minute wait)
 - Run the rules and save conditions + issues: python flag.py ACK
   (add a minimums name if there's more than one set, e.g. example_student)
 - Print a weather summary: python summarize.py ACK
@@ -85,6 +87,15 @@ Make small changes I can review, not big rewrites.
   PROB, or in-progress BECMG); checks use the worst one. Missing sky
   means category None, never VFR. TAFs are kept so forecast accuracy can
   be compared with METARs later.
+- Space weather (kp.py): NOAA's planetary K-index, 3-hour periods
+  (observed, estimated, predicted), saved in kp_index. It's planet-wide,
+  so kp_index is the one weather table with no station column. A newer
+  download replaces a saved period (predictions become measurements).
+  kp_now() and highest_kp_ahead() return None when no saved period covers
+  the time. dashboard.space_weather() warns at Kp 5+ (kp.STORM_KP, NOAA
+  G1: GPS/HF radio may be disrupted). It is information only: it never
+  changes the verdict, and "unknown" doesn't cause CAUTION. Show Kp with
+  one decimal (4.67 is 4.7, not "5").
 - Local time: each airport's time zone (e.g. America/New_York) is in
   reference/airports.csv, not in code. The dashboard shows local time with
   UTC beside it (dashboard.format_time); a blank or unknown zone means UTC
@@ -131,7 +142,8 @@ Make small changes I can review, not big rewrites.
   summarize.py, which converts it to the IEM ID (ACK). Don't write
   this conversion anywhere else.
 - Data files are named data/{station}_metar.csv (e.g. data/ACK_metar.csv).
-- Every database table that holds weather has a station column.
+- Every database table that holds weather has a station column (except
+  kp_index: Kp is planet-wide).
 - The dashboard is a planning aid, not an official weather briefing;
   label it that way in the UI.
 - Don't build multi-airport features yet; just don't block them.
