@@ -47,9 +47,11 @@ from dashboard import (
     report_date_range,
     runways_are_approximate,
     short_time,
+    space_weather,
     taf_status,
 )
 from flag import flag_reports, load_limits
+from kp import saved_kp, update_kp
 from load import DB_PATH, REFERENCE_DIR, load_reference, save_minimums
 from summarize import DEFAULT_STATION
 from taf import latest_taf, update_taf
@@ -151,6 +153,10 @@ if not OFFLINE:
         taf_result = update_taf(conn, station, now, force=check_now)
     if taf_result["status"] == "failed":
         st.info(f"Couldn't download the forecast ({taf_result['error']}). Showing the forecast already saved.")
+    with st.spinner("Checking NOAA for space weather..."):
+        kp_result = update_kp(conn, now, force=check_now)
+    if kp_result["status"] == "failed":
+        st.info(f"Couldn't download the K-index ({kp_result['error']}). Showing the K-index already saved.")
 
 if added or needs_flagging(conn, station, pilot):
     with st.spinner("Running the rules..."):
@@ -233,6 +239,13 @@ with latest_tab:
     if runways_are_approximate(conn, station):
         st.caption(f"{station} runway headings are approximate, so crosswind is approximate too. "
                    "Edit reference/runways.csv and run load.py.")
+
+    # Space weather (NOAA K-index): information only, never part of the verdict.
+    space = space_weather(saved_kp(conn), now)
+    if space["level"] == "storm":
+        st.warning(f"{space['message']} (Information only: doesn't change the verdict.)", icon="🛰️")
+    else:
+        st.caption(f"{space['message']} (Information only: doesn't change the verdict.)")
 
 
 # --- Tab 1, continued: the latest TAF forecast, below the report ---

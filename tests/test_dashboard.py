@@ -38,6 +38,7 @@ from dashboard import (
     report_date_range,
     runways_are_approximate,
     short_time,
+    space_weather,
     taf_status,
     verdict,
 )
@@ -404,3 +405,42 @@ def test_checks_turned_off():
     assert checks_turned_off(limits) == []
     assert checks_turned_off({**limits, "max_gust_kt": None, "ceiling_ft": None}) == [
         "Lowest ceiling", "Highest gust"]
+
+
+# --- Space weather (NOAA K-index) ---
+
+def kp_period(hour, value):
+    """A saved K-index period starting at that hour on Dec 11, 2026."""
+    return {"time": datetime(2026, 12, 11, hour), "kp": value, "kind": "observed"}
+
+
+def test_space_weather_quiet():
+    space = space_weather([kp_period(12, 2.33), kp_period(15, 3.67)], datetime(2026, 12, 11, 13, 30))
+    assert space == {"level": "ok",
+                     "message": "Space weather: Kp 2.3 now, up to 3.7 in the next 24 h. No GPS or radio concern."}
+
+
+def test_space_weather_storm_ahead():
+    space = space_weather([kp_period(12, 2.0), kp_period(15, 5.33)], datetime(2026, 12, 11, 13, 30))
+    assert space["level"] == "storm"
+    assert "Kp 2.0 now, up to 5.3" in space["message"]
+    assert "GPS may be less accurate" in space["message"]
+
+
+def test_space_weather_just_under_a_storm_is_not_a_storm():
+    # 4.67 would round to 5 as a whole number, so it's shown as 4.7.
+    space = space_weather([kp_period(12, 4.67)], datetime(2026, 12, 11, 13, 30))
+    assert space["level"] == "ok"
+    assert "Kp 4.7 now" in space["message"]
+
+
+def test_space_weather_unknown_when_nothing_covers_now():
+    old = [kp_period(6, 7.0)]  # 06:00-09:00: over by 13:30
+    assert space_weather(old, datetime(2026, 12, 11, 13, 30))["level"] == "unknown"
+    assert space_weather([], datetime(2026, 12, 11, 13, 30))["level"] == "unknown"
+
+
+def test_space_weather_with_a_gap_now_but_data_ahead():
+    space = space_weather([kp_period(15, 2.0)], datetime(2026, 12, 11, 13, 30))
+    assert space["level"] == "ok"
+    assert "unknown now, up to 2.0" in space["message"]
