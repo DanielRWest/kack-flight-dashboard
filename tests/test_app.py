@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from kp import save_kp
 from load import create_tables
 from update import utc_now
 
@@ -57,6 +58,15 @@ def save_test_taf(path, hours_from_now):
     conn.close()
 
 
+def save_test_kp(path, value):
+    """Save one K-index period, with that Kp, covering now."""
+    start = utc_now().replace(minute=0, second=0, microsecond=0)
+    conn = sqlite3.connect(path)
+    save_kp(conn, [{"time": start.strftime("%Y-%m-%d %H:%M"), "kp": value, "kind": "observed"}], start)
+    conn.commit()
+    conn.close()
+
+
 def make_reference(folder):
     """Reference files matching make_db's tables. The page uses these (not the
     real reference/ folder), so tests never change the real minimums.csv."""
@@ -70,11 +80,13 @@ def make_reference(folder):
     return folder
 
 
-def run_app(tmp_path, monkeypatch, report_age_minutes=10, gust=None, taf_hours=None):
+def run_app(tmp_path, monkeypatch, report_age_minutes=10, gust=None, taf_hours=None, kp=None):
     db = tmp_path / "test.db"
     make_db(db, report_age_minutes, gust)
     if taf_hours:
         save_test_taf(db, taf_hours)
+    if kp is not None:
+        save_test_kp(db, kp)
     monkeypatch.setenv("KACK_REFERENCE", str(make_reference(tmp_path / "reference")))
     monkeypatch.setenv("KACK_DB", str(db))
     monkeypatch.setenv("KACK_OFFLINE", "1")
@@ -131,21 +143,26 @@ def test_refresh_forces_a_new_download(tmp_path, monkeypatch):
         calls.append(("taf", force))
         return {"status": "skipped", "new": False, "error": None}
 
+    def fake_kp(conn, now, force=False):
+        calls.append(("kp", force))
+        return {"status": "skipped", "saved": 0, "error": None}
+
     monkeypatch.setattr("update.update_station", fake_update)
     monkeypatch.setattr("taf.update_taf", fake_taf)
+    monkeypatch.setattr("kp.update_kp", fake_kp)
     db = tmp_path / "test.db"
     make_db(db, 10, None)
     monkeypatch.setenv("KACK_DB", str(db))
     monkeypatch.delenv("KACK_OFFLINE", raising=False)
     app = AppTest.from_file(APP, default_timeout=30)
     app.run()
-    assert calls == [("reports", False), ("taf", False)]  # normal page load: not forced
+    assert calls == [("reports", False), ("taf", False), ("kp", False)]  # normal page load: not forced
     calls.clear()
     app.button(key="refresh").click().run()
-    assert calls == [("reports", True), ("taf", True)]    # Refresh: forced
+    assert calls == [("reports", True), ("taf", True), ("kp", True)]    # Refresh: forced
     calls.clear()
     app.run()
-    assert calls == [("reports", False), ("taf", False)]  # and only once
+    assert calls == [("reports", False), ("taf", False), ("kp", False)]  # and only once
 
 
 def test_refresh_button_is_in_the_status_bar(tmp_path, monkeypatch):
@@ -329,3 +346,15 @@ def test_issue_checkboxes_filter_the_table(tmp_path, monkeypatch):
                 "show_crosswind", "show_fog_risk"]:
         app.checkbox(key=key).check().run()
     assert app.checkbox(key="show_all_issues").value is True  # All follows the boxes
+
+
+def test_space_weather_unknown_without_a_saved_k_index(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch)
+    assert "Space weather unknown" in all_text(app)
+    assert "doesn't change the verdict" in all_text(app)
+
+
+def test_space_weather_storm_is_a_warning_but_not_part_of_the_verdict(tmp_path, monkeypatch):
+    app = run_app(tmp_path, monkeypatch, kp=6.0)
+    assert any("Geomagnetic storm possible" in w.value for w in app.warning)
+    assert verdict_text(app).startswith("### ✅ GO")  # not CAUTION or NO-GO

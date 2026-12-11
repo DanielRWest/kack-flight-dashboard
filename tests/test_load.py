@@ -90,7 +90,8 @@ def test_create_tables_can_run_twice(conn):
     create_tables(conn)  # running it again must not fail or wipe anything
     tables = [r[0] for r in conn.execute(
         "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
-    assert tables == ["airports", "conditions", "issues", "metars", "minimums", "runways", "tafs", "update_log"]
+    assert tables == ["airports", "conditions", "issues", "kp_index", "metars", "minimums", "runways", "tafs",
+                      "update_log"]
 
 
 def test_create_tables_upgrades_an_older_database():

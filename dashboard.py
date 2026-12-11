@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pandas as pd
 
+from kp import STORM_KP, highest_kp_ahead, kp_now
 from load import LIMITS
 from rules import describe_age, report_is_late
 from taf import change_times, describe_weather, forecast_at, worst_category
@@ -259,6 +260,29 @@ def taf_status(taf, now):
         "valid_to": taf["valid_to"],
         "expired": now >= datetime.fromisoformat(taf["valid_to"]),
     }
+
+
+def space_weather(periods, now, hours=24):
+    """The space weather line: Kp now and the highest in the next `hours` hours.
+
+    periods is what kp.saved_kp() returns. Returns a dict:
+        level    "storm" (Kp 5+ now or ahead), "ok", or "unknown" (nothing saved
+                 covers now or the hours ahead)
+        message  the sentence to show
+    Information only: it never changes the GO/CAUTION/NO-GO verdict.
+    """
+    current = kp_now(periods, now)
+    ahead = highest_kp_ahead(periods, now, hours)
+    if current is None and ahead is None:
+        return {"level": "unknown",
+                "message": "Space weather unknown: no NOAA K-index saved for now."}
+    now_text = "unknown now" if current is None else f"Kp {current:.1f} now"
+    summary = f"{now_text}, up to {ahead:.1f} in the next {hours} h"
+    if ahead >= STORM_KP:
+        return {"level": "storm",
+                "message": f"Geomagnetic storm possible ({summary}): GPS may be less accurate "
+                           "and HF radio may fade."}
+    return {"level": "ok", "message": f"Space weather: {summary}. No GPS or radio concern."}
 
 
 def forecast_periods(taf, now, zone=None):

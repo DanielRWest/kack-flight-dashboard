@@ -140,6 +140,18 @@ CREATE TABLE IF NOT EXISTS tafs (
 )
 """
 
+# NOAA's planetary K-index (space weather; Kp 5+ can disrupt GPS and HF radio).
+# One number for the whole planet, so unlike the weather tables it has no
+# station column.
+CREATE_KP_INDEX = """
+CREATE TABLE IF NOT EXISTS kp_index (
+    time        TEXT PRIMARY KEY, -- start of the 3-hour period, UTC
+    kp          REAL NOT NULL,    -- 0 (quiet) to 9 (extreme storm)
+    kind        TEXT NOT NULL,    -- observed, estimated, or predicted (NOAA's word)
+    checked_at  TEXT NOT NULL     -- last time kp.py downloaded it, UTC
+)
+"""
+
 # For each reference table: its columns (in order), which are numbers, and
 # which are yes/no flags. Anything else is text.
 REFERENCE_TABLES = {
@@ -182,7 +194,8 @@ def to_flag(text):
 def create_tables(conn):
     """Create the database tables if they don't exist yet."""
     for sql in (CREATE_METARS, CREATE_AIRPORTS, CREATE_RUNWAYS, CREATE_MINIMUMS,
-                CREATE_CONDITIONS, CREATE_ISSUES, CREATE_UPDATE_LOG, CREATE_TAFS):
+                CREATE_CONDITIONS, CREATE_ISSUES, CREATE_UPDATE_LOG, CREATE_TAFS,
+                CREATE_KP_INDEX):
         conn.execute(sql)
     # Columns added after the first version: add them to older databases too.
     add_column_if_missing(conn, "airports", "timezone", "TEXT")

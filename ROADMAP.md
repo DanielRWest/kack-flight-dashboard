@@ -35,12 +35,12 @@ Learn: Streamlit basics, APIs and HTTP, Anthropic's harness articles, one Agent 
 - [x] `app.py` Streamlit page: today's go/no-go status, table of flagged reports with reasons, chart, filters
 - [x] Label it "planning aid, not an official weather briefing"
 - [ ] Optional stretch: live METAR/TAF from the aviationweather.gov Data API
-- [ ] Optional stretch: NOAA planetary K-index, flag Kp 5+ (GPS/HF radio disruption)
+- [x] Optional stretch: NOAA planetary K-index, flag Kp 5+ (GPS/HF radio disruption)
 
 Done when: `streamlit run app.py` shows the dashboard with real flags.
 
 ## Phase 4: Polish and demo (Dec 21 to Dec 24)
-- [ ] README with setup steps and an architecture diagram
+- [x] README with setup steps and an architecture diagram
 - [ ] Clean up code, all tests green
 - [ ] Record a 3 to 5 minute demo: load data, see flags, run tests, explain one Claude-assisted change
 - [ ] A friend can run the project from the README

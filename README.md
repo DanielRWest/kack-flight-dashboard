@@ -12,13 +12,15 @@ What it does:
 - downloads METAR weather reports (the standard hourly airport
   observations) from the
   [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) (IEM),
-  and TAF forecasts from [aviationweather.gov](https://aviationweather.gov/)
+  TAF forecasts from [aviationweather.gov](https://aviationweather.gov/),
+  and the space weather K-index from
+  [NOAA](https://www.swpc.noaa.gov/products/planetary-k-index)
 - stores them in a SQLite database
 - checks every report against a set of rules: flight category
   (VFR / MVFR / IFR / LIFR), the pilot's minimums, wind, gusts, crosswind on
   the best runway, and fog risk
-- shows the latest verdict, the forecast, and the history in a Streamlit
-  web page that runs on your own computer
+- shows the latest verdict, the forecast, space weather, and the history in
+  a Streamlit web page that runs on your own computer
 
 ## How it works
 
@@ -34,6 +36,7 @@ What it does:
  |  data/weather.db  (SQLite database)                                   |
  |                                                                       |
  |  metars              tafs              airports  runways  minimums    |
+ |  kp_index  <-- kp.py <-- NOAA (space weather K-index)                 |
  +-----------------------------------------------------------------------+
           |
           |  flag.py runs the rules in rules.py on every report
@@ -127,7 +130,7 @@ terminal). The Windows steps haven't been tested yet.
    pytest
    ```
 
-   The last line should say `181 passed`.
+   The last line should say `215 passed`.
 
 6. Download the weather data. The data isn't stored in Git, so you get it
    yourself. This gets every Nantucket METAR from September 1, 2025 through
@@ -196,6 +199,9 @@ The top of the page shows:
 - at a glance: wind and gusts, visibility, ceiling, temperature / dew point,
   and the weather in plain words (e.g. "Light rain")
 - the reasons, and the raw METAR
+- space weather: the NOAA K-index now and the highest in the next 24 hours.
+  At Kp 5 or more (a geomagnetic storm, when GPS and HF radio can suffer) it
+  turns into a warning. It's information only and never changes the verdict.
 
 Times are shown in the airport's local time (from `reference/airports.csv`,
 daylight saving included) with UTC next to them. Flight categories are
@@ -345,6 +351,28 @@ most once every 10 minutes (`--force` skips the wait), and a failed download
 leaves your saved data as it was. Each TAF is kept, so forecasts can later be
 compared with what actually happened.
 
+### Get space weather (K-index)
+
+```
+python kp.py
+```
+
+This downloads NOAA's planetary K-index and saves it in the database (the
+`kp_index` table). Kp measures how disturbed Earth's magnetic field is, from
+0 (quiet) to 9 (extreme), in 3-hour periods: about a week of measurements
+plus a 3-day forecast. It's one number for the whole planet, so there's no
+station to type.
+
+```
+Downloaded NOAA's K-index (81 periods).
+Saved: 2026-12-04 00:00 to 2026-12-14 00:00 UTC.
+Planning aid only, not an official briefing.
+```
+
+Like `taf.py`, it downloads at most once every 10 minutes (`--force` skips
+the wait), and a failed download leaves your saved data as it was. The
+dashboard downloads it too, so you only need this to check it by hand.
+
 ### Print a summary
 
 ```
@@ -430,9 +458,9 @@ Notes on the download in step 6 of the Quick start:
 pytest
 ```
 
-The tests use a tiny made-up CSV and a fake IEM and aviationweather.gov, so
-they work without downloading any data or using the internet. If everything
-is working, the last line says `181 passed`.
+The tests use a tiny made-up CSV and fake versions of IEM, aviationweather.gov,
+and NOAA, so they work without downloading any data or using the internet. If
+everything is working, the last line says `215 passed`.
 
 ## Project layout
 
@@ -444,6 +472,7 @@ flag.py                 runs the rules on every report; fills the conditions and
 load.py                 loads the CSV and reference files into the SQLite database
 update.py               fetches new reports from IEM, adds them, and re-runs the rules
 taf.py                  downloads and saves TAF forecasts; reads the forecast for a time
+kp.py                   downloads and saves NOAA's space weather K-index; Kp now and ahead
 summarize.py            prints a summary of the CSV
 reference/              airports, runways, and pilot minimums (hand-edited, in Git;
                         see reference/README.md)
