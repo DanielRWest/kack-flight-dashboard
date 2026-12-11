@@ -5,6 +5,50 @@ One entry per work session. Claude Code adds entries when I run `/log`.
 
 ---
 
+## Session 7: README for newcomers, and space weather (K-index)
+
+Rewrote the README so a newcomer can run the project, and had a fresh Claude agent with no project knowledge test it. Then I added NOAA's space weather K-index; I wrote its time-window functions and their tests myself. Both were merged through pull requests (#2 and #3).
+
+### Built
+| Step | What I did | Result |
+| --- | --- | --- |
+| README rewrite | New opening, "How it works" text diagram, 8-step Quick start (clone to dashboard), detailed sections reordered | Commit 39da9f8 |
+| Fresh-agent test | A Claude agent that knew nothing about the project followed only the README, in a separate folder | Worked end to end (181 tests passed, dashboard ran); it listed 12 problems |
+| README fixes | I fixed the stale example numbers and added notes for beginner snags; Claude added Windows steps (untested) | Merged as PR #2 (bf31b61) |
+| `kp.py` | Downloads NOAA's K-index into a new `kp_index` table (at most every 10 minutes; a failed download leaves the data alone) | Commit b5af1c1 |
+| `kp_now()`, `highest_kp_ahead()` | I wrote both, plus 10 tests | Same commit |
+| Dashboard line | `space_weather()`: a quiet note, a warning at Kp 5+, "unknown" if nothing covers now. Information only (my decision): never changes the verdict | Commit 05bac9a |
+| Docs | CLAUDE.md design decision, README section, ROADMAP: K-index and README checked off | Commit 29a8aee, merged as PR #3 |
+
+Tests: 181 → 215, all passing.
+
+### Problems and fixes
+| Problem | Cause | Fix | Lesson |
+| --- | --- | --- | --- |
+| README said 2 duplicate reports were skipped; the fresh run skipped 0 | IEM has removed the duplicates since my download | Updated the example and dropped the duplicates paragraph | Example output goes stale; re-check it on fresh data |
+| `flag.py` example 49 too high (5,296 vs 5,247) | Written before my Session 5 visibility-limit fix | Updated | Same |
+| My first fixes had 14,266 instead of 14,264, and missed the `summarize.py` numbers | Mixed up the CSV count and the database count | Claude checked against a throwaway database; I fixed them | Check numbers against real output, not memory |
+| What I typed wasn't blue like Claude's text; the 3 git commands showed as one sentence | No backticks, and no ``` code block | Added both | Backtick key is under Esc, not the apostrophe |
+| `SyntaxError: expected ':'` | No colon after `def kp_now(...)` | Added it | Every `def` line ends with `:` |
+| `kp_now` returned the whole period | `return period` instead of `period["kp"]` | Fixed | Return just the value asked for |
+| `highest_kp_ahead` used `hours` without defining it | Left `hours=24` off the `def` line | Added it | Same kind of NameError as Session 6 |
+| `<=` / `>=` counted periods that only touch the window | Edge rule | Changed to `<` / `>` | The start counts; the end doesn't |
+| `SyntaxError: trailing comma` in the test imports | A comma at the end of the line | Removed it | Read the line pytest points to |
+| Claude's mistakes: two SQL commands in one string; a test expecting the 10-minute wait to end at minute 20 instead of 19 | — | Split the SQL; fixed the test | An existing test (the table list) also caught the new table |
+
+### How AI was used and checked
+- **Claude wrote:** the README rewrite and Windows steps, NOAA download and saving, the dashboard line, page tests, and the docs. It also ran the fresh-agent README test.
+- **I wrote:** `kp_now`, `highest_kp_ahead`, and all 10 of their tests. I worked out each expected answer on a timeline before running anything. I also made the README fixes.
+- **I decided:** Kp is information only, and "unknown" doesn't cause CAUTION; Mac first with Windows notes; split the coding.
+- **Checks:**
+  - Example numbers re-checked in a throwaway database built from the agent's fresh download.
+  - Five edge mistakes were made on purpose in a scratch copy, and each was caught by exactly one of my tests.
+  - A page test proves a Kp 6 warning leaves the verdict at GO.
+  - "Up to 2.0" looked low, so we checked the table: the 3.67 is on Dec 13, outside the 24 hours.
+  - Ran the dashboard: no errors in its log.
+
+---
+
 ## Session 6: One LIMITS dictionary (my first refactor and pull request)
 
 Read through `summarize.py` to understand how it works, then did my first refactor myself: merged two dictionaries that had to be kept in sync into one. I did it on its own branch, proved my new test catches mistakes, and merged it through a GitHub pull request.
@@ -327,6 +371,12 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 | `pytest -k` | Run only the tests whose names contain a word |
 | Pull request | A request on GitHub to merge a branch into `main`, where it can be reviewed first |
 | Testing the test | Breaking code on purpose to prove a test will catch the mistake |
+| Backticks / code block | `` `code` `` shows as code in Markdown; three backticks on their own lines make a gray code box |
+| K-index (Kp) | 0 to 9 measure of how disturbed Earth's magnetic field is; Kp 5+ is a storm that can degrade GPS and HF radio |
+| Overlapping a time window | A period overlaps if it starts before the window ends and ends after the window starts |
+| Edge case | The exact value where a rule switches (e.g. 15:00 ending a 12:00–15:00 period); where bugs hide |
+| Default argument | `hours=24` in a `def`: the value used when the caller doesn't give one |
+| Fresh-eyes test | Having someone with no background follow your instructions, to find the gaps you can't see |
 
 ## Demo-day talking points
 - **Problem:** As a student pilot on Nantucket I check weather before every flight; this dashboard turns raw reports into clear go/no-go flags. A planning aid, not an official briefing.
