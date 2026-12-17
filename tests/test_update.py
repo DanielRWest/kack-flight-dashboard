@@ -158,3 +158,12 @@ def test_too_many_requests_gets_a_plain_english_message(conn):
     assert result["status"] == "failed"
     assert result["error"] == "IEM says too many requests right now; try again in a few minutes"
     assert count(conn) == 1
+
+
+def test_download_problem():
+    busy = urllib.error.HTTPError("u", 429, "Too Many Requests", None, None)
+    down = urllib.error.HTTPError("u", 504, "Gateway Timeout", None, None)
+    offline = urllib.error.URLError("no internet")
+    assert update.download_problem(busy, "IEM") == "IEM says too many requests right now; try again in a few minutes"
+    assert update.download_problem(down, "IEM") == "IEM is having trouble (error 504); try again in a few minutes"
+    assert update.download_problem(offline, "IEM") == "<urlopen error no internet>"

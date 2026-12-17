@@ -56,6 +56,15 @@ def download(url, timeout=30):
         return response.read().decode("utf-8")
 
 
+def download_problem(problem, site):
+    """A plain-English message for a failed download from site."""
+    if isinstance(problem, urllib.error.HTTPError) and problem.code == 429:
+        return f"{site} says too many requests right now; try again in a few minutes"
+    if isinstance(problem, urllib.error.HTTPError) and problem.code >= 500:
+        return f"{site} is having trouble (error {problem.code}); try again in a few minutes"
+    return str(problem)
+
+
 def newest_report_time(conn, station):
     """The time of the station's newest report in the database, or None."""
     newest = conn.execute("SELECT MAX(valid) FROM metars WHERE station = ?", (station,)).fetchone()[0]
@@ -102,9 +111,7 @@ def update_station(conn, station, now=None, fetch=download, force=False):
         log = f"added {added} reports"
     except (urllib.error.URLError, TimeoutError, ValueError, UnicodeDecodeError) as problem:
         conn.rollback()
-        message = str(problem)
-        if isinstance(problem, urllib.error.HTTPError) and problem.code == 429:
-            message = "IEM says too many requests right now; try again in a few minutes"
+        message = download_problem(problem, "IEM")
         result.update(status="failed", error=message)
         log = f"failed: {message}"
     conn.execute("INSERT OR REPLACE INTO update_log (station, checked_at, result) VALUES (?, ?, ?)",

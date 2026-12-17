@@ -24,7 +24,7 @@ import urllib.error
 from datetime import datetime, timedelta
 
 from load import DB_PATH, create_tables
-from update import MIN_MINUTES_BETWEEN_CHECKS, download, should_check, utc_now
+from update import MIN_MINUTES_BETWEEN_CHECKS, download, download_problem, should_check, utc_now
 
 KP_URL = "https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json"
 
@@ -115,11 +115,7 @@ def update_kp(conn, now=None, fetch=download, force=False):
         result.update(status="updated", saved=len(periods))
     except (urllib.error.URLError, TimeoutError, ValueError, UnicodeDecodeError) as problem:
         conn.rollback()
-        message = str(problem)
-        if isinstance(problem, urllib.error.HTTPError) and problem.code == 429:
-            message = "NOAA says too many requests right now; try again in a few minutes"
-        elif isinstance(problem, urllib.error.HTTPError) and problem.code >= 500:
-            message = f"NOAA is having trouble (error {problem.code}); try again in a few minutes"
+        message = download_problem(problem, "NOAA")
         result.update(status="failed", error=message)
     return result
 

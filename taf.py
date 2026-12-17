@@ -32,7 +32,7 @@ from fractions import Fraction
 from load import DB_PATH, create_tables
 from rules import CATEGORIES, flight_category, lowest_ceiling
 from summarize import DEFAULT_STATION, icao_id, normalize_station
-from update import MIN_MINUTES_BETWEEN_CHECKS, download, should_check, utc_now
+from update import MIN_MINUTES_BETWEEN_CHECKS, download, download_problem, should_check, utc_now
 
 TAF_URL = "https://aviationweather.gov/api/data/taf"
 
@@ -136,11 +136,7 @@ def update_taf(conn, station, now=None, fetch=download, force=False):
         conn.commit()
     except (urllib.error.URLError, TimeoutError, ValueError, UnicodeDecodeError) as problem:
         conn.rollback()
-        message = str(problem)
-        if isinstance(problem, urllib.error.HTTPError) and problem.code == 429:
-            message = "aviationweather.gov says too many requests right now; try again in a few minutes"
-        elif isinstance(problem, urllib.error.HTTPError) and problem.code >= 500:
-            message = f"aviationweather.gov is having trouble (error {problem.code}); try again in a few minutes"
+        message = download_problem(problem, "aviationweather.gov")
         result.update(status="failed", error=message)
     return result
 
