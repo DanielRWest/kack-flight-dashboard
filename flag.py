@@ -72,7 +72,11 @@ def evaluate_report(report, limits, runways_true, fog_rates, location=(None, Non
 
     # Flight category (not a pilot limit; MVFR and worse are worth knowing).
     if category in ("MVFR", "IFR", "LIFR"):
-        issues.append(("flight_category", f"{category}: {describe_ceiling(ceiling)}, visibility {vis:g} mi"))
+        if vis is None:
+            vis_text = "visibility not reported"
+        else:
+            vis_text = f"visibility {vis:g} mi"
+        issues.append(("flight_category", f"{category}: {describe_ceiling(ceiling)}, {vis_text}"))
     elif category is None:
         issues.append(("flight_category", "Flight category unknown: visibility missing"))
 

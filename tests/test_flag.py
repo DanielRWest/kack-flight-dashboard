@@ -228,3 +228,11 @@ def test_main_explains_problems_instead_of_crashing(tmp_path, capsys):
     assert "No ACK reports in the database. Run: python load.py ACK" in capsys.readouterr().out
     main(station="ACK", pilot="nobody", db_path=str(db))
     assert "No minimums named 'nobody'" in capsys.readouterr().out
+
+
+def test_low_cieling_with_missing_visibility():
+    # IFR ceiling but no visibility: shouldn't crash.
+    report = make_report(skyc1="OVC", skyl1=800.0, vsby=None)
+    conditions, issues = evaluate_report(report, LIMITS, RUNWAYS_TRUE, FOG_RATES)
+    assert conditions["category"] == "IFR"
+    assert dict(issues)["flight_category"] == "IFR: ceiling 800 ft, visibility not reported"
