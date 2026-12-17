@@ -295,8 +295,8 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 
 **Wind and runways**
 - [x] Airports, runways, and minimums tables, loaded from hand-edited files in `reference/`.
-- [ ] Put the exact runway headings in `reference/runways.csv`: replace the approximate 60 / 240 / 150 / 330 with the magnetic headings from the FAA airport diagram for ACK, and change `approximate` to `no`.
-- [ ] Check ACK's magnetic variation (currently -14.5, i.e. 14.5° W) on the current sectional chart and update `reference/airports.csv`.
+- [x] Put the exact runway headings in `reference/runways.csv`: FAA magnetic headings 059 / 239 / 149 / 329 (were approximate 60 / 240 / 150 / 330).
+- [x] Magnetic variation: FAA data says 14° W, so -14 in `reference/airports.csv` (was -14.5).
 - [x] Headwind and crosswind components for each runway. METAR winds are relative to true north but runway numbers are magnetic, so correct for magnetic variation.
 - [x] Check crosswind limits against gusts too, not just steady wind.
 

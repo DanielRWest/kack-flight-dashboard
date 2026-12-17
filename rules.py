@@ -223,7 +223,7 @@ def magnetic_to_true(heading_mag, mag_var_deg):
     """Convert a magnetic heading to true, in degrees from 0 up to (not including) 360.
 
     Variation is stored with WEST as negative, so true = magnetic + variation.
-    Example at ACK (about -14.5): runway 24 at 240 magnetic is 225.5 true.
+    Example at ACK (-14): runway 24 at 239 magnetic is 225 true.
     """
     return (heading_mag + mag_var_deg) % 360
 

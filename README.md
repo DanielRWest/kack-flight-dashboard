@@ -171,9 +171,8 @@ terminal). The Windows steps haven't been tested yet.
    Next time, open a terminal, go to the project folder
    (`cd kack-flight-dashboard`), then do steps 3 and 8.
 
-**Placeholder values:** the runway headings in `reference/runways.csv` are
-approximate, and the `example_student` limits in `reference/minimums.csv`
-are examples. Put in your own limits (in the dashboard's **Settings** tab)
+**Placeholder values:** the `example_student` limits in
+`reference/minimums.csv` are examples. Put in your own limits (in the dashboard's **Settings** tab)
 before relying on the verdict.
 
 ## Using the dashboard
