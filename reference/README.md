@@ -18,7 +18,7 @@ One row per airport.
 | --- | --- |
 | `station` | IEM station ID, uppercase, no "K" (`ACK`) |
 | `name` | Airport name |
-| `mag_var_deg` | Magnetic variation in degrees. **West is negative** (ACK is about -14.5). True heading = magnetic heading + `mag_var_deg`. |
+| `mag_var_deg` | Magnetic variation in degrees. **West is negative** (ACK is -14). True heading = magnetic heading + `mag_var_deg`. |
 | `timezone` | Local time zone name, e.g. `America/New_York` (daylight saving is handled automatically). The dashboard shows times in this zone next to UTC. Blank means UTC only. |
 | `lat` / `lon` | Latitude and longitude in degrees, used to tell day from night. **West is negative** (ACK is 41.2541, -70.0589). Blank means day/night can't be told, so the stricter visibility limit is used. |
 | `notes` | Anything worth remembering |
@@ -34,9 +34,9 @@ two rows: `06` and `24`.
 | `heading_mag` | Magnetic heading in degrees |
 | `approximate` | `yes` if the heading was estimated from the runway number (06 = 60 degrees), `no` if it came from the FAA airport diagram |
 
-ACK's headings are currently **approximate** (runway number x 10). Replace
-them with the exact headings from the FAA airport diagram and change
-`approximate` to `no`.
+ACK's headings are the FAA's published magnetic headings (06 = 059,
+24 = 239, 15 = 149, 33 = 329; FAA data effective 26 Nov 2026). Check them
+again if the FAA publishes new numbers (magnetic headings drift slowly).
 
 ## minimums.csv
 One row per set of pilot limits. A flight is outside the limits if the

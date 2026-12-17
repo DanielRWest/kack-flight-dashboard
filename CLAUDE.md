@@ -126,8 +126,9 @@ Make small changes I can review, not big rewrites.
   uses the gust speed when there is one, picks the runway end with the
   least crosswind (then most headwind), and treats variable wind (no
   direction) as all crosswind.
-- ACK runway headings and the example_student minimums are placeholders
-  until replaced with real numbers; don't treat them as exact.
+- ACK runway headings (059/239/149/329 magnetic) and variation (14 W)
+  are the FAA's published values (effective 26 Nov 2026). The
+  example_student minimums are still placeholders; don't treat them as real.
 - Pilot minimums (ceiling, visibility, max crosswind) are stored as
   data, not hard-coded, so each pilot can set their own.
 - IFR is the official definition and stays fixed in code: ceiling

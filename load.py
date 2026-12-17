@@ -54,7 +54,7 @@ CREATE_AIRPORTS = """
 CREATE TABLE IF NOT EXISTS airports (
     station      TEXT PRIMARY KEY,  -- IEM station ID, e.g. ACK
     name         TEXT NOT NULL,
-    mag_var_deg  REAL NOT NULL,     -- magnetic variation; WEST is negative (ACK is about -14.5)
+    mag_var_deg  REAL NOT NULL,     -- magnetic variation; WEST is negative (ACK is -14)
     notes        TEXT,
     timezone     TEXT,              -- local time zone, e.g. America/New_York (daylight saving included)
     lat          REAL,              -- latitude, degrees (north positive), for day/night
