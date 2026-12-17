@@ -31,7 +31,7 @@ KP_URL = "https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecas
 # Kp 5 is the start of a geomagnetic storm (NOAA scale G1).
 STORM_KP = 5
 
-#Each Kp value covers a 3-hour period, starting at its time
+# Each Kp value covers a 3-hour period, starting at its time
 PERIOD = timedelta(hours=3)
 
 # NOAA's words for where each value came from.

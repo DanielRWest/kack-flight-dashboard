@@ -230,7 +230,7 @@ def test_main_explains_problems_instead_of_crashing(tmp_path, capsys):
     assert "No minimums named 'nobody'" in capsys.readouterr().out
 
 
-def test_low_cieling_with_missing_visibility():
+def test_low_ceiling_with_missing_visibility():
     # IFR ceiling but no visibility: shouldn't crash.
     report = make_report(skyc1="OVC", skyl1=800.0, vsby=None)
     conditions, issues = evaluate_report(report, LIMITS, RUNWAYS_TRUE, FOG_RATES)

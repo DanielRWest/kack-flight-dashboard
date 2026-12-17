@@ -123,7 +123,7 @@ zone = airport_zone(conn, station)  # local time zone, or None for UTC only
 # choice is read from Streamlit's memory here, before it's needed.
 names = pilot_names(conn)
 if not names:
-    st.error("No minimums found. Add a row to reference/minimums.csv and run: python load.py ACK")
+    st.error(f"No minimums found. Add a row to reference/minimums.csv and run: python load.py {station}")
     st.stop()
 if st.session_state.get("pilot") not in names:
     st.session_state["pilot"] = names[0]
@@ -413,6 +413,6 @@ with settings_tab:
                    "Fill in a box and save to turn that check on.")
     st.caption("Saved to reference/minimums.csv (the master copy), so the change is kept "
                "and shows up in Git. To turn a check off on purpose, leave that limit blank "
-               "in the file and run: python load.py ACK")
+               f"in the file and run: python load.py {station}")
 
 conn.close()

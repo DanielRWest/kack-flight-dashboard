@@ -80,7 +80,7 @@ def evaluate_report(report, limits, runways_true, fog_rates, location=(None, Non
     elif category is None:
         issues.append(("flight_category", "Flight category unknown: visibility missing"))
 
-    # Ceiling and visibility minimums (daytime visibility for now).
+    # Ceiling and visibility minimums
     # Day or night (FAA civil twilight) decides which visibility limit applies.
     night = is_night(*location, datetime.fromisoformat(report["valid"]))
     min_ceiling = limits["ceiling_ft"]

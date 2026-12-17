@@ -11,7 +11,7 @@ import pandas as pd
 
 from kp import STORM_KP, highest_kp_ahead, kp_now
 from load import LIMITS
-from rules import describe_age, report_is_late
+from rules import CATEGORIES, describe_age, report_is_late
 from taf import change_times, describe_weather, forecast_at, worst_category
 
 # Issues that mean "outside the limits": any of these makes the verdict NO-GO.
@@ -328,7 +328,7 @@ RULE_LABELS = {
 }
 
 # Flight categories from best to worst; "Unknown" stands for a missing category.
-CATEGORY_ORDER = ["VFR", "MVFR", "IFR", "LIFR"]
+CATEGORY_ORDER = CATEGORIES
 
 # Chart colors: the familiar aviation scheme, with LIFR as violet so it can't be
 # confused with IFR red. Checked for color-blind separation, normal-vision
