@@ -7,7 +7,13 @@ GO / CAUTION / NO-GO flags, checked against the pilot's own limits.
 > **This is a planning aid, not an official weather briefing.** Always get
 > an official briefing before you fly.
 
-What it does:
+## Demo
+
+[Watch the demo on YouTube](https://youtu.be/UOuEDvx6qSY): a tour of the
+whole dashboard, and why I chose the range of historical data it uses (see
+[More about the data](#more-about-the-data)).
+
+## What it does
 
 - downloads METAR weather reports (the standard hourly airport
   observations) from the
@@ -130,7 +136,7 @@ terminal). The Windows steps haven't been tested yet.
    pytest
    ```
 
-   The last line should say `215 passed`.
+   The last line should say `217 passed`.
 
 6. Download the weather data. The data isn't stored in Git, so you get it
    yourself. This gets every Nantucket METAR from September 1, 2025 through
@@ -262,7 +268,7 @@ Like the CSV, the database isn't stored in Git (the `reference/` files are).
 Example output:
 
 ```
-Added 14264 reports for ACK (0 skipped as duplicates).
+Added 14264 reports for ACK (2 skipped as duplicates).
 data/weather.db now has 14264 ACK reports.
 Reference data: 1 airports, 4 runway ends, 1 sets of minimums.
 ```
@@ -292,13 +298,13 @@ Example output (with the placeholder `example_student` limits):
 
 ```
 Checked 14,264 ACK reports against example_student's minimums.
-9,757 reports have at least one issue (22,941 issues in total):
+9,791 reports have at least one issue (22,997 issues in total):
   flight_category   5,466
   below_minimums    5,247
   fog_risk          3,325
   gust              3,256
   wind              2,980
-  crosswind         2,667
+  crosswind         2,723
 Saved to the conditions and issues tables in data/weather.db.
 ```
 
@@ -459,7 +465,7 @@ pytest
 
 The tests use a tiny made-up CSV and fake versions of IEM, aviationweather.gov,
 and NOAA, so they work without downloading any data or using the internet. If
-everything is working, the last line says `215 passed`.
+everything is working, the last line says `217 passed`.
 
 ## Project layout
 

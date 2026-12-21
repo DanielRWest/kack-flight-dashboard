@@ -41,8 +41,8 @@ Done when: `streamlit run app.py` shows the dashboard with real flags.
 
 ## Phase 4: Polish and demo (Dec 21 to Dec 24)
 - [x] README with setup steps and an architecture diagram
-- [ ] Clean up code, all tests green
-- [ ] Record a 3 to 5 minute demo: load data, see flags, run tests, explain one Claude-assisted change
+- [x] Clean up code, all tests green
+- [x] Record a demo: https://youtu.be/UOuEDvx6qSY (dashboard tour, and why I chose this range of historical data)
 - [ ] A friend can run the project from the README
 - [ ] Dec 24 is buffer only
 
