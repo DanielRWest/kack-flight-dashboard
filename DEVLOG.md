@@ -5,6 +5,33 @@ One entry per work session. Claude Code adds entries when I run `/log`.
 
 ---
 
+## Session 9: Demo recorded, README updated
+
+Recorded the demo video and brought the README and roadmap up to date. No program code changed.
+
+### Built
+| Step | What I did | Result |
+| --- | --- | --- |
+| Demo video | Toured the whole dashboard, showed it working, and explained why I chose this range of historical data | https://youtu.be/UOuEDvx6qSY |
+| README | Added a Demo section; corrected the test count and example output | 215 → 217 tests; crosswind example 2,667 → 2,723 |
+| ROADMAP | Checked off code cleanup and the demo | Still open: a friend runs the project from the README |
+
+Tests: 217, all passing.
+
+### Problems and fixes
+| Problem | Cause | Fix | Lesson |
+| --- | --- | --- | --- |
+| README numbers were out of date | Session 8 added 2 tests and changed the runway headings, but the README wasn't updated | Re-ran the scripts and copied the new numbers | When results change, check the docs that quote them |
+
+Nothing went wrong in the demo.
+
+### How AI was used and checked
+- **Claude did:** found the outdated numbers and wrote the README, roadmap and dev log updates.
+- **I did:** planned and recorded the demo, and told Claude what it covered.
+- **Checks:** ran all the tests; recalculated the example numbers in a temporary database, leaving the real one alone; checked that the video link opens.
+
+---
+
 ## Session 8: FAA runway data and code cleanup (I wrote the fixes)
 
 Replaced the placeholder runway headings and magnetic variation with the FAA's numbers. Then Claude read the whole project for cleanup and found a crash bug plus three tidy-ups; I wrote the fixes and tests myself, with Claude reviewing each step. From now on, commits go straight to `main` (no branches unless I ask).
@@ -433,6 +460,7 @@ Each new piece gets a pytest test, per the rules in CLAUDE.md.
 ## Demo-day talking points
 - **Problem:** As a student pilot on Nantucket I check weather before every flight; this dashboard turns raw reports into clear go/no-go flags. A planning aid, not an official briefing.
 - **Speed:** No tools to a tested script on GitHub in one afternoon.
-- **Working with AI:** I wrote the rules, Claude Code wrote the code, I reviewed every change. My design rules made Claude find a flaw in its own earlier code.
-- **Verification:** Tests with known answers, sanity checks against local knowledge, spot checks in raw data.
+- **Working with AI:** Claude Code wrote much of the early code from my design rules, and I reviewed the changes. Later I wrote more myself, including the K-index time functions, a crash fix and their tests, with Claude giving hints and reviewing.
+- **Verification:** 217 automated tests, sanity checks against local knowledge, and spot checks in raw data.
+- **Choice of data:** Nantucket weather changes a lot by season, so I used over a year of reports. A few months could give a misleading picture.
 - **Built to grow:** Station ID is a setting, so adding Martha's Vineyard is new data, not new code.
